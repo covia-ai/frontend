@@ -118,9 +118,38 @@ export const test = base.extend<Fixtures>({
   },
 });
 
+/**
+ * An agent config that runs without any model credentials: the venue's test
+ * LLM (`v/test/ops/llm`) answers each chat turn with the user's last message.
+ * `acceptTasks` lets it take requests, as the app's own create form sets.
+ */
+export const TEST_AGENT_CONFIG = {
+  operation: "v/ops/llmagent/chat",
+  llmOperation: "v/test/ops/llm",
+  acceptTasks: true,
+} as const;
+
+/** Create an agent for `user` on the test LLM, outside the UI. */
+export async function createAgent(
+  user: TestUser,
+  agentId: string,
+  config: Record<string, unknown> = {},
+): Promise<void> {
+  await user.api.agents.create({ agentId, config: { ...TEST_AGENT_CONFIG, ...config } });
+}
+
 /** The ids of the user's jobs on the venue, as the SDK lists them. */
 export async function jobIds(user: TestUser): Promise<string[]> {
   return user.api.jobs.list();
+}
+
+/**
+ * The operation each of the user's jobs ran. Assert on this rather than on
+ * `jobIds` where no jobs are expected, so a failure names what made one.
+ */
+export async function jobOps(user: TestUser): Promise<string[]> {
+  const ids = await jobIds(user);
+  return Promise.all(ids.map(async (id) => String((await user.api.jobs.get(id)).metadata.op)));
 }
 
 export { expect };

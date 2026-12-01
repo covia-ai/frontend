@@ -129,6 +129,23 @@ export type JobRecord = {
   updated: number;
 };
 
+/**
+ * An agent as the venue's job-free agent reads return it (`GET /api/v1/agents`
+ * and `/api/v1/agents/{id}`; shapes checked against a 0.13 venue). Only
+ * `agentId` and `status` are required; the rest default as a fresh agent's do.
+ */
+export type MockAgent = {
+  agentId: string;
+  status: "SLEEPING" | "RUNNING" | "SUSPENDED" | "TERMINATED" | string;
+  config?: Record<string, Json>;
+  tasks?: number;
+  /** Jobs paused on a person, by kind (covia#557). */
+  awaiting?: { auth: number; input: number };
+  /** Present while SUSPENDED: when, by whom, and the optional reason. */
+  suspension?: { ts: number; by: string; reason?: string };
+  timelineLength?: number;
+};
+
 export type RecordedRequest = { method: string; path: string; search: string; body: Json };
 
 export type MockVenue = {
@@ -147,7 +164,7 @@ export type MockVenue = {
   /** Let requests to these paths go unhandled without failing the test. */
   allowUnhandled(path: string | RegExp): void;
   /**
-   * Set the lattice served by `GET /api/v1/values/read?path=…`. Keys are
+   * Set the lattice served by `GET /api/v1/values/read` and `/values/slice`. Keys are
    * mount paths: `{ "v/ops": {...} }` makes `v/ops` and everything beneath it
    * readable. An absent path reads as `{exists:false}`, as on a real venue.
    */
@@ -167,6 +184,11 @@ export type MockVenue = {
    * by seeding the persisted `venue-auth` store. Call before `page.goto`.
    */
   signIn(): Promise<{ did: string }>;
+  /**
+   * The signed-in user's agents, served by the job-free agent reads. Each has
+   * no sessions. An id not listed reads as 404, as on a real venue.
+   */
+  setAgents(agents: MockAgent[]): void;
 };
 
 async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenue> {
@@ -177,6 +199,7 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
   const jobs = new Map<string, JobRecord>();
   const venueOrigin = new URL(MOCK_VENUE_URL).origin;
   let lattice: Record<string, Json> = {};
+  let agents: MockAgent[] = [];
   const mcp = new Map<string, (params: Json) => Json>([["tools/list", () => ({ tools: [] })]]);
   let finish: (op: string, input: Json) => Partial<JobRecord> = () => ({ status: "COMPLETE", output: {} });
 
@@ -232,6 +255,9 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
       await page.addInitScript((value) => localStorage.setItem("venue-auth", value), stored);
       return { did: TEST_USER_DID };
     },
+    setAgents(next) {
+      agents = next;
+    },
   };
 
   // ---- Defaults: what every page reads. Tests override with venue.on(...). ----
@@ -248,14 +274,69 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
   venue.on("GET", "/login", () => problem(404, "Not Found"));
   venue.on("GET", "/.well-known/mcp", () => ({ server_url: `${MOCK_VENUE_URL}/mcp` }));
 
-  // Values API: job-free lattice reads.
-  venue.on("GET", "/api/v1/values/read", (_req, url) => {
+  // Agents: job-free reads (covia #180, #233). The list leaves out config and
+  // timelineLength, which only the single-agent read carries.
+  const agentRecord = (a: MockAgent) => ({
+    tasks: 0,
+    address: `${TEST_USER_DID}/g/${a.agentId}`,
+    awaiting: { auth: 0, input: 0 },
+    controller: TEST_USER_DID,
+    ...a,
+  });
+  venue.on("GET", "/api/v1/agents", (_req, url) => {
+    const all = url.searchParams.get("includeTerminated") === "true";
+    return {
+      agents: agents
+        .filter((a) => all || a.status !== "TERMINATED")
+        .map((a) => {
+          const { config: _config, timelineLength: _timeline, ...listed } = agentRecord(a);
+          return listed;
+        }),
+    };
+  });
+  venue.on("GET", /^\/api\/v1\/agents\/[^/]+$/, (_req, url) => {
+    const id = decodeURIComponent(url.pathname.split("/")[4]);
+    const agent = agents.find((a) => a.agentId === id);
+    return agent
+      ? { timelineLength: 0, config: {}, ...agentRecord(agent) }
+      : problem(404, `Agent not found: ${id}`);
+  });
+  // An agent's live run-loop events. A real venue keeps the stream open; the
+  // mock sends a complete stream with no events, so nothing is in flight.
+  venue.on("GET", /^\/api\/v1\/agents\/[^/]+\/sse$/, (_req, url) => {
+    const id = decodeURIComponent(url.pathname.split("/")[4]);
+    return agents.some((a) => a.agentId === id) ? sse() : problem(404, `Agent not found: ${id}`);
+  });
+
+  // Values API: job-free lattice reads, over what setValues mounted.
+  const lookup = (path: string): { found: boolean; node: Json } => {
     let node: Json = lattice;
-    for (const key of (url.searchParams.get("path") ?? "").split("/").filter(Boolean)) {
-      if (!node || typeof node !== "object" || !(key in node)) return { exists: false };
+    for (const key of path.split("/").filter(Boolean)) {
+      if (!node || typeof node !== "object" || !(key in node)) return { found: false, node: undefined };
       node = (node as Record<string, Json>)[key];
     }
-    return { exists: true, value: node };
+    return { found: true, node };
+  };
+  venue.on("GET", "/api/v1/values/read", (_req, url) => {
+    const { found, node } = lookup(url.searchParams.get("path") ?? "");
+    return found ? { exists: true, value: node } : { exists: false };
+  });
+  // A page of a collection: a map's entries as {key, value}, as the venue
+  // pages a Map. An agent's sessions (g/<id>/sessions) are an Index, and the
+  // mock's agents have none.
+  venue.on("GET", "/api/v1/values/slice", (_req, url) => {
+    const path = url.searchParams.get("path") ?? "";
+    if (/^g\/[^/]+\/sessions$/.test(path)) return { type: "Index", count: 0, values: [] };
+    const { found, node } = lookup(path);
+    if (!found || !node || typeof node !== "object" || Array.isArray(node)) return { exists: false };
+    const entries = Object.entries(node as Record<string, Json>);
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number(url.searchParams.get("limit") ?? entries.length);
+    return {
+      type: "Map",
+      count: entries.length,
+      values: entries.slice(offset, offset + limit).map(([key, value]) => ({ key, value })),
+    };
   });
   // Counts over a lattice collection (e.g. pending approvals under h/).
   venue.on("GET", "/api/v1/values/aggregate", () => ({ exists: false }));

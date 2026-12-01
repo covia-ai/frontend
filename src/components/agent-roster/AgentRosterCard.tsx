@@ -85,6 +85,7 @@ export function AgentRosterCard({
 
   return (
     <Card
+      data-testid="agent-card"
       onClick={goOpen}
       className={`group flex h-full cursor-pointer flex-col gap-0 overflow-hidden rounded-lg border bg-card p-0 shadow-sm transition-all hover:border-accent hover:shadow-md ${
         awaiting ? "border-amber-500/50" : isRunning ? "border-primary/40" : ""
@@ -238,7 +239,9 @@ export function AgentRosterCard({
                 <MoreHorizontal size={16} />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            {/* The menu is portalled, but React clicks still bubble to the
+                card, whose open-on-click would leave the roster mid-action. */}
+            <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
               <DropdownMenuItem
                 disabled={isSuspended || isTerminated}
                 onClick={() => run(() => handle.trigger(), `Triggered ${name}`, "Unable to trigger agent")}

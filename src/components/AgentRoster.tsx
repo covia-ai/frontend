@@ -166,20 +166,24 @@ export function AgentRoster({ venueId }: { venueId?: string } = {}) {
             <Spinner variant="ellipsis" className="text-primary" size={64} />
           </div>
         ) : counts.total === 0 ? (
-          <div className="mt-16 flex flex-col items-center gap-3 text-center text-muted-foreground">
-            <Bot size={34} className="text-primary/60" />
-            {/* "No agents yet" is a claim about the account, and signed out
-                there is no account to make it about — the venue may well have
-                agents we simply cannot see (#423). */}
-            {isAuthenticated ? (
-              <p>No agents yet. Create your first agent to get started.</p>
-            ) : (
-              <p data-testid="agent-roster-signed-out">
-                Sign in to see your agents. Agents belong to an account, so
-                there is nothing to show while you are signed out.
-              </p>
-            )}
-          </div>
+          // After a failed read the error above is all we know: "No agents
+          // yet" would be a claim about the account we couldn't check (#576).
+          error && isAuthenticated ? null : (
+            <div className="mt-16 flex flex-col items-center gap-3 text-center text-muted-foreground">
+              <Bot size={34} className="text-primary/60" />
+              {/* "No agents yet" is a claim about the account, and signed out
+                  there is no account to make it about — the venue may well have
+                  agents we simply cannot see (#423). */}
+              {isAuthenticated ? (
+                <p data-testid="agent-roster-empty">No agents yet. Create your first agent to get started.</p>
+              ) : (
+                <p data-testid="agent-roster-signed-out">
+                  Sign in to see your agents. Agents belong to an account, so
+                  there is nothing to show while you are signed out.
+                </p>
+              )}
+            </div>
+          )
         ) : filtered.length === 0 ? (
           <p className="mt-16 text-sm text-muted-foreground">No agents match “{query}”.</p>
         ) : (
