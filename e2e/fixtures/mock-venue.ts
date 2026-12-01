@@ -219,6 +219,13 @@ export type MockVenue = {
    */
   setDrives(drives: Record<string, DriveTree>): void;
   /**
+   * The user's secrets, by name and value. The venue lists names only
+   * (`GET /api/v1/secrets`); `secret:set` adds one, `DELETE` removes one.
+   */
+  setSecrets(secrets: Record<string, string>): void;
+  /** The secrets as stored now, values included, to check what was set. */
+  readonly secrets: Map<string, string>;
+  /**
    * Start the page signed in to the mock venue with the fixed test device key,
    * by seeding the persisted `venue-auth` store. Call before `page.goto`.
    */
@@ -241,6 +248,7 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
   let agents: MockAgent[] = [];
   let schedules: ScheduledEventRecord[] = [];
   let drives: Record<string, DriveTree> = {};
+  const secrets = new Map<string, string>();
   const fileTimes = new Map<string, number>();
   const setAt = (path: string, value: Json) => {
     const keys = path.split("/").filter(Boolean);
@@ -290,6 +298,11 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
     setDrives(next) {
       drives = next;
     },
+    setSecrets(next) {
+      secrets.clear();
+      for (const [name, value] of Object.entries(next)) secrets.set(name, value);
+    },
+    secrets,
     onMcp(method, result) {
       mcp.set(method, result);
     },
@@ -334,7 +347,13 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
     const items = [...jobs.keys()].map((id) => id.replace(/^0x/, ""));
     return { items, total: items.length, offset: 0, limit: items.length };
   });
-  venue.on("GET", "/api/v1/secrets", () => ({ items: [] }));
+  // Names only, never values, as the venue lists them.
+  venue.on("GET", "/api/v1/secrets", () => ({ total: secrets.size, items: [...secrets.keys()] }));
+  venue.on("DELETE", /^\/api\/v1\/secrets\/[^/]+$/, (_req, url) => {
+    const name = decodeURIComponent(url.pathname.split("/").pop() ?? "");
+    if (!secrets.delete(name)) return problem(404, `Secret not found: ${name}`);
+    return content("");
+  });
   // No OAuth providers configured: a venue then serves no /login page.
   venue.on("GET", "/login", () => problem(404, "Not Found"));
   venue.on("GET", "/.well-known/mcp", () => ({ server_url: `${MOCK_VENUE_URL}/mcp` }));
@@ -498,9 +517,17 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
     const target = input as { path?: string; value?: Json } | null;
     if (operation === "v/ops/covia/write" && target?.path) setAt(target.path, target.value ?? null);
     if (operation === "v/ops/covia/delete" && target?.path) deleteAt(target.path);
+    // secret:set stores the value, and the job keeps it only as "HIDDEN", as
+    // the venue redacts the operation's secretFields.
+    let recorded = input;
+    if (operation === "v/ops/secret/set") {
+      const { name, value } = input as { name: string; value: string };
+      secrets.set(name, value);
+      recorded = { name, value: "HIDDEN" };
+    }
     const now = Date.now();
     const id = "0x" + (jobs.size + 1).toString(16).padStart(32, "0");
-    const job: JobRecord = { id, op: operation, input, created: now, updated: now, status: "COMPLETE", ...finish(operation, input) };
+    const job: JobRecord = { id, op: operation, input: recorded, created: now, updated: now, status: "COMPLETE", ...finish(operation, input) };
     jobs.set(id, job);
     return job;
   });

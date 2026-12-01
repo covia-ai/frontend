@@ -45,6 +45,7 @@ The `venue` fixture:
 | `venue.setJobs([{ id, status, op, … }])` | The user's job history: the job index (`values/list` and `values/slice` on `j`) and the job routes |
 | `venue.setSchedules([{ handle, op, time, … }])` | The user's pending scheduled events (`GET /api/v1/schedules`) |
 | `venue.setDrives({ notes: { "a.txt": "…", reports: { … } } })` | The user's DLFS drives: drive list, folder listings and file content |
+| `venue.setSecrets({ NAME: "value" })` / `venue.secrets` | The user's secrets: names listed, `secret:set` and `DELETE` applied, the job's value redacted to `"HIDDEN"` as the venue does |
 | `venue.requests` / `venue.invocations()` | What the app sent, for asserting request bodies |
 
 **A venue request with no handler fails the test**, listing what was missed.
