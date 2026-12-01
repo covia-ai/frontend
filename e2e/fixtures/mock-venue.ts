@@ -64,6 +64,17 @@ export function sse(...events: Json[]): Reply {
   };
 }
 
+/** A plain body with its own content type, e.g. a file's bytes as text. */
+export function content(body: string, contentType = "text/plain"): Reply {
+  return { [REPLY]: true, status: 200, contentType, body };
+}
+
+/**
+ * A DLFS drive's tree: a folder is an object of entries, a file is its text
+ * content. `{ "readme.md": "# Hi", reports: { "q3.txt": "…" } }`.
+ */
+export type DriveTree = { [name: string]: string | DriveTree };
+
 const STATUS_TITLES: Record<number, string> = {
   400: "Bad Request",
   401: "Unauthorized",
@@ -202,6 +213,12 @@ export type MockVenue = {
   /** The user's pending scheduled events (`GET /api/v1/schedules`). */
   setSchedules(events: ScheduledEventRecord[]): void;
   /**
+   * The user's DLFS drives, by name: served by the job-free DLFS reads
+   * (`/api/v1/dlfs/drives`, `/dlfs/list`) and file content
+   * (`/api/v1/content/dlfs/<drive>/<path>`).
+   */
+  setDrives(drives: Record<string, DriveTree>): void;
+  /**
    * Start the page signed in to the mock venue with the fixed test device key,
    * by seeding the persisted `venue-auth` store. Call before `page.goto`.
    */
@@ -223,6 +240,26 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
   let lattice: Record<string, Json> = {};
   let agents: MockAgent[] = [];
   let schedules: ScheduledEventRecord[] = [];
+  let drives: Record<string, DriveTree> = {};
+  const fileTimes = new Map<string, number>();
+  const setAt = (path: string, value: Json) => {
+    const keys = path.split("/").filter(Boolean);
+    let node = lattice;
+    for (const key of keys.slice(0, -1)) {
+      const next = node[key];
+      node = (next && typeof next === "object" && !Array.isArray(next) ? next : (node[key] = {})) as Record<string, Json>;
+    }
+    node[keys[keys.length - 1]] = value;
+  };
+  const deleteAt = (path: string) => {
+    const keys = path.split("/").filter(Boolean);
+    let node: Json = lattice;
+    for (const key of keys.slice(0, -1)) {
+      if (!node || typeof node !== "object") return;
+      node = (node as Record<string, Json>)[key];
+    }
+    if (node && typeof node === "object") delete (node as Record<string, Json>)[keys[keys.length - 1]];
+  };
   const mcp = new Map<string, (params: Json) => Json>([["tools/list", () => ({ tools: [] })]]);
   let finish: (op: string, input: Json) => Partial<JobRecord> = () => ({ status: "COMPLETE", output: {} });
 
@@ -248,12 +285,10 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
     },
     setValues(values) {
       lattice = {};
-      for (const [path, value] of Object.entries(values)) {
-        const keys = path.split("/").filter(Boolean);
-        let node = lattice;
-        for (const key of keys.slice(0, -1)) node = (node[key] ??= {}) as Record<string, Json>;
-        node[keys[keys.length - 1]] = value;
-      }
+      for (const [path, value] of Object.entries(values)) setAt(path, value);
+    },
+    setDrives(next) {
+      drives = next;
     },
     onMcp(method, result) {
       mcp.set(method, result);
@@ -339,13 +374,56 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
   });
 
   // The job index's keys, oldest first, as the venue lists an Index.
+  // A path's keys, as the venue lists them: the job index on `j`; otherwise
+  // the setValues lattice, where a namespace root always exists (empty until
+  // written), a missing path is Nil, and a leaf lists only its type and size.
+  const NAMESPACES = new Set(["v", "w", "o", "a", "g", "j", "h", "s"]);
   venue.on("GET", "/api/v1/values/list", (_req, url) => {
     const path = url.searchParams.get("path") ?? "";
-    if (path !== "j") throw new Error(`mock venue: no list handler for ${path}; add one with venue.on`);
-    const keys = [...jobs.keys()];
     const offset = Number(url.searchParams.get("offset") ?? 0);
-    const limit = Number(url.searchParams.get("limit") ?? keys.length);
-    return { type: "Index", keys: keys.slice(offset, offset + limit), count: keys.length, offset, exists: true };
+    const page = (keys: string[], type: string) => {
+      const limit = Number(url.searchParams.get("limit") ?? keys.length);
+      return { type, keys: keys.slice(offset, offset + limit), count: keys.length, offset, exists: true };
+    };
+    if (path === "j") return page([...jobs.keys()], "Index");
+    const { found, node } = lookup(path);
+    if (!found) return NAMESPACES.has(path) ? page([], "Map") : { type: "Nil", exists: false };
+    if (node && typeof node === "object" && !Array.isArray(node)) return page(Object.keys(node), "Map");
+    if (typeof node === "string") return { type: "String", count: node.length, exists: true };
+    return { type: Array.isArray(node) ? "Vector" : typeof node, exists: true };
+  });
+
+  // DLFS: drives, a folder's entries, and a file's content.
+  const driveNode = (drive: string, path: string): string | DriveTree | undefined => {
+    let node: string | DriveTree | undefined = drives[drive];
+    for (const segment of path.split("/").filter(Boolean)) {
+      if (!node || typeof node === "string") return undefined;
+      node = node[segment];
+    }
+    return node;
+  };
+  const modified = (key: string) => {
+    if (!fileTimes.has(key)) fileTimes.set(key, Date.now() - 3_600_000);
+    return fileTimes.get(key)!;
+  };
+  venue.on("GET", "/api/v1/dlfs/drives", () => ({ drives: Object.keys(drives) }));
+  venue.on("GET", "/api/v1/dlfs/list", (_req, url) => {
+    const drive = url.searchParams.get("drive") ?? "";
+    const path = url.searchParams.get("path") ?? "";
+    const folder = driveNode(drive, path);
+    if (!folder || typeof folder === "string") return problem(404, `Not found: ${drive}/${path}`);
+    return {
+      entries: Object.entries(folder).map(([name, child]) =>
+        typeof child === "string"
+          ? { type: "file", name, size: new TextEncoder().encode(child).length, modified: modified(`${drive}/${path}/${name}`) }
+          : { type: "directory", name, size: 0, modified: modified(`${drive}/${path}/${name}`) },
+      ),
+    };
+  });
+  venue.on("GET", /^\/api\/v1\/content\/dlfs\//, (_req, url) => {
+    const [drive, ...rest] = url.pathname.replace("/api/v1/content/dlfs/", "").split("/").map(decodeURIComponent);
+    const file = driveNode(drive, rest.join("/"));
+    return typeof file === "string" ? content(file) : problem(404, `Not found: ${drive}/${rest.join("/")}`);
   });
 
   venue.on("GET", "/api/v1/schedules", () => ({
@@ -415,6 +493,11 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
   // Jobs: invoke stores a record; the record is readable and streamable.
   venue.on("POST", "/api/v1/invoke", (req) => {
     const { operation, input } = req.postDataJSON() as { operation: string; input: Json };
+    // Lattice writes land in the setValues lattice, so the page's re-read
+    // sees them, as on a venue.
+    const target = input as { path?: string; value?: Json } | null;
+    if (operation === "v/ops/covia/write" && target?.path) setAt(target.path, target.value ?? null);
+    if (operation === "v/ops/covia/delete" && target?.path) deleteAt(target.path);
     const now = Date.now();
     const id = "0x" + (jobs.size + 1).toString(16).padStart(32, "0");
     const job: JobRecord = { id, op: operation, input, created: now, updated: now, status: "COMPLETE", ...finish(operation, input) };
