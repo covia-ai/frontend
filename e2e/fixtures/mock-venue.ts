@@ -124,9 +124,23 @@ export type JobRecord = {
   input: Json;
   output?: Json;
   error?: string;
+  /** The operation's display name, e.g. "Echo Operation". */
+  name?: string;
+  adapter?: string;
   /** Epoch milliseconds. */
   created: number;
   updated: number;
+};
+
+/** A pending scheduled event, as `GET /api/v1/schedules` lists it (0.13). */
+export type ScheduledEventRecord = {
+  handle: string;
+  op: string;
+  /** Fire time, epoch milliseconds. */
+  time: number;
+  input?: Json;
+  description?: string;
+  repeat?: { every: number };
 };
 
 /**
@@ -180,6 +194,14 @@ export type MockVenue = {
   /** Jobs created so far, by id. */
   readonly jobs: Map<string, JobRecord>;
   /**
+   * Seed the user's job history: served by the job index (`values/list` and
+   * `values/slice` on `j`, oldest first, as the venue keys it) and the job
+   * routes. Replaces any jobs so far.
+   */
+  setJobs(records: JobRecord[]): void;
+  /** The user's pending scheduled events (`GET /api/v1/schedules`). */
+  setSchedules(events: ScheduledEventRecord[]): void;
+  /**
    * Start the page signed in to the mock venue with the fixed test device key,
    * by seeding the persisted `venue-auth` store. Call before `page.goto`.
    */
@@ -200,6 +222,7 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
   const venueOrigin = new URL(MOCK_VENUE_URL).origin;
   let lattice: Record<string, Json> = {};
   let agents: MockAgent[] = [];
+  let schedules: ScheduledEventRecord[] = [];
   const mcp = new Map<string, (params: Json) => Json>([["tools/list", () => ({ tools: [] })]]);
   let finish: (op: string, input: Json) => Partial<JobRecord> = () => ({ status: "COMPLETE", output: {} });
 
@@ -239,6 +262,13 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
       finish = next;
     },
     jobs,
+    setJobs(records) {
+      jobs.clear();
+      for (const job of [...records].sort((a, b) => a.created - b.created)) jobs.set(job.id, job);
+    },
+    setSchedules(events) {
+      schedules = events;
+    },
     async signIn() {
       const auth = { type: "keypair", privateKeyHex: TEST_DEVICE_KEY_HEX, did: TEST_USER_DID };
       // useAuthStore's persist envelope (src/hooks/use-auth.ts, version 1),
@@ -308,6 +338,26 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
     return agents.some((a) => a.agentId === id) ? sse() : problem(404, `Agent not found: ${id}`);
   });
 
+  // The job index's keys, oldest first, as the venue lists an Index.
+  venue.on("GET", "/api/v1/values/list", (_req, url) => {
+    const path = url.searchParams.get("path") ?? "";
+    if (path !== "j") throw new Error(`mock venue: no list handler for ${path}; add one with venue.on`);
+    const keys = [...jobs.keys()];
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number(url.searchParams.get("limit") ?? keys.length);
+    return { type: "Index", keys: keys.slice(offset, offset + limit), count: keys.length, offset, exists: true };
+  });
+
+  venue.on("GET", "/api/v1/schedules", () => ({
+    events: schedules.map((e) => ({
+      created: e.time - 3_600_000,
+      caller: TEST_USER_DID,
+      track: false,
+      id: "0x" + e.handle.slice(-16),
+      ...e,
+    })),
+  }));
+
   // Values API: job-free lattice reads, over what setValues mounted.
   const lookup = (path: string): { found: boolean; node: Json } => {
     let node: Json = lattice;
@@ -327,6 +377,18 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
   venue.on("GET", "/api/v1/values/slice", (_req, url) => {
     const path = url.searchParams.get("path") ?? "";
     if (/^g\/[^/]+\/sessions$/.test(path)) return { type: "Index", count: 0, values: [] };
+    if (path === "j") {
+      const records = [...jobs.values()];
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const limit = Number(url.searchParams.get("limit") ?? records.length);
+      return {
+        type: "Index",
+        count: records.length,
+        offset,
+        exists: true,
+        values: records.slice(offset, offset + limit).map((job) => ({ key: job.id, value: job })),
+      };
+    }
     const { found, node } = lookup(path);
     if (!found || !node || typeof node !== "object" || Array.isArray(node)) return { exists: false };
     const entries = Object.entries(node as Record<string, Json>);
@@ -362,6 +424,13 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
   // Accepts the id with or without its 0x prefix, as the venue does.
   const jobFor = (url: URL) => jobs.get("0x" + (url.pathname.split("/")[4] ?? "").replace(/^0x/, ""));
   venue.on("GET", /^\/api\/v1\/jobs\/(0x)?[0-9a-f]+$/, (_req, url) => jobFor(url) ?? problem(404, "Job not found"));
+  // Cancel: the venue accepts, and the job reads as CANCELLED from then on.
+  venue.on("PUT", /^\/api\/v1\/jobs\/(0x)?[0-9a-f]+\/cancel$/, (_req, url) => {
+    const job = jobFor(url);
+    if (!job) return problem(404, "Job not found");
+    jobs.set(job.id, { ...job, status: "CANCELLED", updated: Date.now() });
+    return { id: job.id, accepted: true };
+  });
   venue.on("GET", /^\/api\/v1\/jobs\/(0x)?[0-9a-f]+\/sse$/, (_req, url) => {
     const job = jobFor(url);
     return job ? sse(job) : problem(404, "Job not found");

@@ -31,7 +31,7 @@ interface StatTileProps {
 // `trend` render exactly as before.
 export function StatTile({ icon: Icon, label, value, caption, iconClassName, trend }: StatTileProps) {
   return (
-    <Card className="p-4 gap-1">
+    <Card data-testid="stat-tile" className="p-4 gap-1">
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Icon size={16} className={cn("shrink-0", iconClassName ?? "text-primary")} />
         {label}
