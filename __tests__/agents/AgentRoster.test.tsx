@@ -28,6 +28,7 @@ jest.mock("@/hooks/use-resolved-venue", () => ({
 }));
 
 let roster: any[] = [];
+let rosterError: string | null = null;
 jest.mock("@/hooks/use-agent-roster", () => ({
   useAgentRoster: () => ({
     roster,
@@ -38,7 +39,7 @@ jest.mock("@/hooks/use-agent-roster", () => ({
       suspended: 0,
     },
     loading: false,
-    error: null,
+    error: rosterError,
     refresh: jest.fn(),
   }),
 }));
@@ -48,6 +49,7 @@ import { AgentRoster } from "@/components/AgentRoster";
 beforeEach(() => {
   authenticated = true;
   roster = [];
+  rosterError = null;
 });
 
 describe("AgentRoster when signed out (#423)", () => {
@@ -130,5 +132,23 @@ describe("AgentRoster waiting on a person (#364)", () => {
     ];
     render(<AgentRoster />);
     expect(screen.queryByText(/Waiting on you/)).not.toBeInTheDocument();
+  });
+});
+
+describe("AgentRoster when listing agents failed (#576)", () => {
+  it("shows the error without claiming the account has no agents", () => {
+    rosterError = "agent store unavailable";
+    render(<AgentRoster />);
+
+    expect(screen.getByTestId("error-display")).toBeInTheDocument();
+    expect(screen.queryByTestId("agent-roster-empty")).not.toBeInTheDocument();
+  });
+
+  it("still explains the signed-out state, which holds whatever the read said", () => {
+    authenticated = false;
+    rosterError = "Unauthorized";
+    render(<AgentRoster />);
+
+    expect(screen.getByTestId("agent-roster-signed-out")).toBeInTheDocument();
   });
 });

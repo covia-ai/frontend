@@ -41,6 +41,7 @@ The `venue` fixture:
 | `venue.onInvoke((op, input) => ({ status, output }))` | How an invoked job finishes; jobs are then readable and streamed |
 | `venue.on("GET", "/api/v1/…", handler)` | Mock or override any route; return JSON, `problem(status, detail)`, or `sse(...events)` |
 | `venue.onMcp("tools/list", () => ({ tools }))` | Answer an MCP JSON-RPC method |
+| `venue.setAgents([{ agentId, status, … }])` | The user's agents, served by the agent reads (list, info, live stream); no sessions |
 | `venue.requests` / `venue.invocations()` | What the app sent, for asserting request bodies |
 
 **A venue request with no handler fails the test**, listing what was missed.
@@ -91,6 +92,13 @@ test("echo runs on the venue", async ({ page, signIn, user }) => {
 | `user` | A new user: `keyHex`, `did`, and `api`, an SDK `Venue` signed in as them |
 | `signIn()` | Open the app already signed in as `user` (call before `goto`) |
 | `jobIds(user)` | The user's job ids on the venue |
+| `jobOps(user)` | The operation each of those jobs ran: assert on this where no jobs are expected |
+| `createAgent(user, id, config?)` | Create an agent for `user` on the venue's test LLM (`TEST_AGENT_CONFIG`) |
+
+Agents need no model credentials here: `TEST_AGENT_CONFIG` runs them on
+`v/test/ops/llm`, which answers each chat turn with the user's last message.
+Creating an agent through the SDK is itself a job (`agent:create`), so take a
+`jobOps` baseline after setup when checking that browsing creates none.
 
 Read what the venue has (`user.api.workspace.read("v/test/ops")`) rather than
 hard-coding it, and prefer the venue's `v/test/ops/*` operations (`echo`,

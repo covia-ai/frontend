@@ -89,7 +89,7 @@ export function AgentCreate() {
   // The clone-source list. A successful list is positive evidence the stored
   // account is accepted; a rejected one is reported to the auth-health store
   // rather than toasted (handleAgentError), so the read itself stays quiet.
-  const { data: agents, loading: agentsLoading } = useVenueRead<AgentListItem[]>({
+  const { data: agents, loading: agentsLoading, error: agentsError } = useVenueRead<AgentListItem[]>({
     venue,
     enabled: canUseAgents,
     initial: NO_AGENTS,
@@ -310,8 +310,10 @@ export function AgentCreate() {
                 </Button>
               )}
 
-              {!agentsLoading && isAuthenticated && agents.length === 0 && (
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              {/* Only an answered, empty list says there is nothing to clone;
+                  a failed one was already reported (#576). */}
+              {!agentsLoading && !agentsError && isAuthenticated && agents.length === 0 && (
+                <div data-testid="clone-no-agents" className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Bot size={15} /> No existing agents to clone.
                 </div>
               )}

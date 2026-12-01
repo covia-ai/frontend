@@ -131,6 +131,24 @@ describe("AgentCreate", () => {
     ).toHaveValue("You are a careful writer.");
   });
 
+  describe("clone source list (#576)", () => {
+    it("says there is nothing to clone when the venue lists no agents", async () => {
+      mockList.mockResolvedValue({ agents: [] });
+      render(<AgentCreate />);
+
+      expect(await screen.findByTestId("clone-no-agents")).toBeInTheDocument();
+    });
+
+    it("doesn't claim there is nothing to clone when the list failed", async () => {
+      mockList.mockRejectedValue(new Error("agent store unavailable"));
+      render(<AgentCreate />);
+
+      await waitFor(() => expect(mockList).toHaveBeenCalled());
+      await waitFor(() => expect(screen.getByTestId("clone-agent-select")).toHaveTextContent("Choose an agent"));
+      expect(screen.queryByTestId("clone-no-agents")).not.toBeInTheDocument();
+    });
+  });
+
   describe("Port capability detection (#350)", () => {
     it("offers Port when the venue publishes agent:from-skills", async () => {
       render(<AgentCreate />);
