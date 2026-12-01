@@ -9,10 +9,13 @@ jest.mock('@/components/admin-panel/TopBar', () => ({
 
 // 998 jobs on the venue; the index serves windowed slices oldest-first.
 const TOTAL = 998;
+// Each record's status, by rank; a test may override it and restore it.
+const ALL_COMPLETE = (_rank: number) => 'COMPLETE';
+let mockStatusOf: (rank: number) => string = ALL_COMPLETE;
 const record = (rank: number) => ({
   id: `0x${String(rank).padStart(4, '0')}`,
   name: `job-${rank}`,
-  status: 'COMPLETE',
+  status: mockStatusOf(rank),
   created: 1783671875945 + rank,
   updated: 1783671875999 + rank,
 });
@@ -198,6 +201,23 @@ describe('JobList trend sparklines (#225)', () => {
     });
     expect(screen.getByRole('img', { name: 'Latency (p50) trend' })).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'Total Jobs trend' })).not.toBeInTheDocument();
+  });
+
+  // #579: a cancellation is neither a success nor a failure.
+  it('leaves cancelled jobs out of the success rate', async () => {
+    mockStatusOf = (rank) => (rank % 2 === 0 ? 'CANCELLED' : 'COMPLETE');
+    try {
+      render(<JobList />);
+      await screen.findAllByText('job-997');
+
+      // Half the window is cancelled and the rest completed: 100%, not 50%.
+      await waitFor(() => {
+        expect(screen.getByText('100%')).toBeInTheDocument();
+      });
+      expect(screen.queryByText('50%')).not.toBeInTheDocument();
+    } finally {
+      mockStatusOf = ALL_COMPLETE;
+    }
   });
 
   it('sources the headline stats from the recent venue window, labelled honestly', async () => {

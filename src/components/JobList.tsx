@@ -29,6 +29,7 @@ import {
   sliceJobWindow,
   jobTrendFromRecords,
   isJobLive,
+  countsTowardSuccessRate,
 } from "@/lib/job-history";
 
 const STATUS_OPTIONS = [
@@ -290,8 +291,10 @@ export function JobList({ venueId }: JobListProps = {}) {
     const terminal = statsData.records.filter(j => isJobFinished(j.status as RunStatus));
     const completed = terminal.filter(j => j.status === RunStatus.COMPLETE);
     const failed = terminal.filter(j =>
-      j.status !== RunStatus.COMPLETE && j.status !== RunStatus.CANCELLED);
-    const successRate = terminal.length > 0 ? (completed.length / terminal.length) * 100 : null;
+      j.status !== RunStatus.COMPLETE && countsTowardSuccessRate(j.status));
+    // Over completed and failed jobs only: a cancellation is neither (#579).
+    const counted = completed.length + failed.length;
+    const successRate = counted > 0 ? (completed.length / counted) * 100 : null;
     const durations = terminal
       .map(jobDurationMs)
       .filter((ms): ms is number => ms != null);
