@@ -42,6 +42,8 @@ The `venue` fixture:
 | `venue.on("GET", "/api/v1/…", handler)` | Mock or override any route; return JSON, `problem(status, detail)`, or `sse(...events)` |
 | `venue.onMcp("tools/list", () => ({ tools }))` | Answer an MCP JSON-RPC method |
 | `venue.setAgents([{ agentId, status, … }])` | The user's agents, served by the agent reads (list, info, live stream); no sessions |
+| `venue.setJobs([{ id, status, op, … }])` | The user's job history: the job index (`values/list` and `values/slice` on `j`) and the job routes |
+| `venue.setSchedules([{ handle, op, time, … }])` | The user's pending scheduled events (`GET /api/v1/schedules`) |
 | `venue.requests` / `venue.invocations()` | What the app sent, for asserting request bodies |
 
 **A venue request with no handler fails the test**, listing what was missed.
