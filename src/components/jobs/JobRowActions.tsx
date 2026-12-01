@@ -160,10 +160,10 @@ export function JobRowActions({ job, venue, onChanged }: JobRowActionsProps) {
               <DropdownMenuItem
                 variant="destructive"
                 disabled={busy !== null}
-                onSelect={(e) => {
-                  e.preventDefault();
-                  setConfirmCancel(true);
-                }}
+                // The menu closes as for any item; the confirmation is its
+                // sibling, so it stays open. Keeping the menu open here left
+                // it dangling after the dialog closed (#580).
+                onSelect={() => setConfirmCancel(true)}
               >
                 <Ban size={14} /> Cancel job
               </DropdownMenuItem>
