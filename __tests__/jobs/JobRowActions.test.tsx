@@ -81,6 +81,21 @@ describe("JobRowActions", () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
+  // #580: the menu used to stay open behind the confirmation, and after it.
+  it("closes the menu when Cancel opens its confirmation", async () => {
+    render(<JobRowActions venue={venue} job={{ id: "0xrun", status: RunStatus.STARTED }} />);
+    await userEvent.click(screen.getByTestId("job-actions-0xrun"));
+    await userEvent.click(await screen.findByText("Cancel job"));
+
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole("button", { name: /cancel job/i }));
+    await waitFor(() => expect(cancelMock).toHaveBeenCalledWith("0xrun"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
   it("hides Cancel for a terminal job", async () => {
     render(<JobRowActions venue={venue} job={{ id: "0xdone", status: RunStatus.COMPLETE }} />);
     await userEvent.click(screen.getByTestId("job-actions-0xdone"));
