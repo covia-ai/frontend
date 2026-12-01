@@ -117,6 +117,15 @@ export async function sliceJobWindow(
   };
 }
 
+/**
+ * Whether a finished job counts toward the success rate: one that completed
+ * or failed. A cancellation is the user's own choice, so it is neither a
+ * success nor a failure and stays out of the rate (#579).
+ */
+export function countsTowardSuccessRate(status: string | undefined): boolean {
+  return !!status && isJobFinished(status as RunStatus) && status !== RunStatus.CANCELLED;
+}
+
 export interface TrendPoint {
   label: string;
   value: number | null;
@@ -147,8 +156,10 @@ const bucketLabelFormatter = new Intl.DateTimeFormat(undefined, {
  * - avgDurationMs: one point per terminal record, chronological — each job's
  *   own duration, no smoothing needed.
  * - successRate: a *cumulative* running rate (point i = success rate of the
- *   first i terminal jobs so far) — the standard technique for a readable
- *   rate trend from a small binary-outcome sample.
+ *   completed and failed jobs among the first i terminal ones) — the standard
+ *   technique for a readable rate trend from a small binary-outcome sample.
+ *   A cancelled job leaves the rate where it was (null before any job counts),
+ *   so both series keep one point per record.
  */
 export function jobTrendFromRecords(records: JobMetadata[]): JobTrend | null {
   const terminal = records
@@ -160,11 +171,15 @@ export function jobTrendFromRecords(records: JobMetadata[]): JobTrend | null {
   const successRate: TrendPoint[] = [];
   const avgDurationMs: TrendPoint[] = [];
   let successCount = 0;
+  let counted = 0;
 
-  terminal.forEach((job, i) => {
+  terminal.forEach((job) => {
     const label = bucketLabelFormatter.format(new Date(job.created as string));
-    if (job.status === RunStatus.COMPLETE) successCount += 1;
-    successRate.push({ label, value: (successCount / (i + 1)) * 100 });
+    if (countsTowardSuccessRate(job.status)) {
+      counted += 1;
+      if (job.status === RunStatus.COMPLETE) successCount += 1;
+    }
+    successRate.push({ label, value: counted > 0 ? (successCount / counted) * 100 : null });
 
     const hasDuration = Boolean(job.created && job.updated);
     avgDurationMs.push({
