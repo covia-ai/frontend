@@ -46,6 +46,7 @@ The `venue` fixture:
 | `venue.setSchedules([{ handle, op, time, … }])` | The user's pending scheduled events (`GET /api/v1/schedules`) |
 | `venue.setDrives({ notes: { "a.txt": "…", reports: { … } } })` | The user's DLFS drives: drive list, folder listings and file content |
 | `venue.setSecrets({ NAME: "value" })` / `venue.secrets` | The user's secrets: names listed, `secret:set` and `DELETE` applied, the job's value redacted to `"HIDDEN"` as the venue does |
+| `hitlRequest(id, title, asks, extra?)` | An inbox record as the venue stores it in `h/`. Mount with `setValues({ h: {...}, "v/ops/hitl/respond": operationMeta(...) })`; `hitl:respond` then marks it answered or rejected, and `values/aggregate` counts it for the top bar |
 | `venue.requests` / `venue.invocations()` | What the app sent, for asserting request bodies |
 
 **A venue request with no handler fails the test**, listing what was missed.
@@ -98,6 +99,11 @@ test("echo runs on the venue", async ({ page, signIn, user }) => {
 | `jobIds(user)` | The user's job ids on the venue |
 | `jobOps(user)` | The operation each of those jobs ran: assert on this where no jobs are expected |
 | `createAgent(user, id, config?)` | Create an agent for `user` on the venue's test LLM (`TEST_AGENT_CONFIG`) |
+
+HITL requests need no agent: `hitl:request` with no `user` asks the caller,
+and its Job waits in INPUT_REQUIRED until answered. For an agent's own ask,
+create one on `v/test/ops/askhuman` with `caps` allowing `invoke` on
+`<your DID>/v/ops/hitl/request` (an agent without caps can't ask).
 
 Agents need no model credentials here: `TEST_AGENT_CONFIG` runs them on
 `v/test/ops/llm`, which answers each chat turn with the user's last message.

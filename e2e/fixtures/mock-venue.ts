@@ -124,6 +124,20 @@ export function operationMeta(
 }
 
 /**
+ * A HITL request record as the venue stores it in the user's `h/` inbox
+ * (shape from a 0.13 venue). Mount with `setValues({ [`h/${r.id}`]: r })`, and
+ * add `operationMeta` at `v/ops/hitl/respond` so the page can answer it.
+ */
+export function hitlRequest(
+  id: string,
+  title: string,
+  asks: Json[],
+  extra: Record<string, Json> = {},
+): Record<string, Json> {
+  return { id, title, asks, status: "open", created: Date.now() - 60_000, ...extra };
+}
+
+/**
  * A job record, as `GET /api/v1/jobs/{id}` returns it (SDK `JobMetadata`;
  * shape checked against a 0.10.1 venue). `id` is "0x" + 32 hex digits; the
  * job list carries the same id without the prefix.
@@ -498,7 +512,22 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
     };
   });
   // Counts over a lattice collection (e.g. pending approvals under h/).
-  venue.on("GET", "/api/v1/values/aggregate", () => ({ exists: false }));
+  // Counts over a lattice collection, grouped by one field of each entry
+  // (e.g. the inbox's open requests: path=h&groupBy=status).
+  venue.on("GET", "/api/v1/values/aggregate", (_req, url) => {
+    const { found, node } = lookup(url.searchParams.get("path") ?? "");
+    if (!found || !node || typeof node !== "object") return { exists: false };
+    const entries = Object.values(node as Record<string, Json>);
+    const field = url.searchParams.get("groupBy");
+    const groups: Record<string, { count: number }> = {};
+    if (field) {
+      for (const entry of entries) {
+        const key = String((entry as Record<string, Json> | null)?.[field] ?? "");
+        (groups[key] ??= { count: 0 }).count += 1;
+      }
+    }
+    return { count: entries.length, exists: true, groups };
+  });
 
   // MCP JSON-RPC.
   venue.on("POST", "/mcp", (req) => {
@@ -517,6 +546,20 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
     const target = input as { path?: string; value?: Json } | null;
     if (operation === "v/ops/covia/write" && target?.path) setAt(target.path, target.value ?? null);
     if (operation === "v/ops/covia/delete" && target?.path) deleteAt(target.path);
+    // hitl:respond resolves a request in the user's h/ inbox, as the venue
+    // does: answered or rejected, with the response kept on the record.
+    if (operation === "v/ops/hitl/respond") {
+      const { id, outcome, answers, comment } = input as {
+        id: string; outcome: "answer" | "reject"; answers?: Json; comment?: string;
+      };
+      const { found, node } = lookup(`h/${id}`);
+      if (!found) return problem(400, `HITL request not found: ${id}`);
+      setAt(`h/${id}`, {
+        ...(node as Record<string, Json>),
+        status: outcome === "answer" ? "answered" : "rejected",
+        response: { outcome, ...(answers ? { answers } : {}), ...(comment ? { comment } : {}) },
+      });
+    }
     // secret:set stores the value, and the job keeps it only as "HIDDEN", as
     // the venue redacts the operation's secretFields.
     let recorded = input;
