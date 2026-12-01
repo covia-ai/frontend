@@ -1,4 +1,4 @@
-import { sliceJobWindow, jobTrendFromRecords, isJobLive, isJobCancellable, jobRecordsFromSlice } from "@/lib/job-history";
+import { sliceJobWindow, jobTrendFromRecords, isJobLive, isJobCancellable, jobRecordsFromSlice, countsTowardSuccessRate } from "@/lib/job-history";
 import { RunStatus, type JobMetadata } from "@covia/covia-sdk";
 
 // The venue rejects a single values response over ~1MB with this error shape;
@@ -124,6 +124,24 @@ describe("jobTrendFromRecords", () => {
     ]);
   });
 
+  // #579: a cancellation is neither a success nor a failure.
+  it("leaves cancelled jobs out of the running success rate, one point per record", () => {
+    const records = [
+      job(0, RunStatus.CANCELLED, 1000),
+      job(1, RunStatus.COMPLETE, 1000),
+      job(2, RunStatus.CANCELLED, 1000),
+      job(3, RunStatus.FAILED, 1000),
+    ];
+    const trend = jobTrendFromRecords(records)!;
+    expect(trend.successRate.map((p) => p.value)).toEqual([
+      null, // nothing counted yet
+      100, // 1/1
+      100, // unchanged by the cancellation
+      50, // 1/2
+    ]);
+    expect(trend.avgDurationMs).toHaveLength(4);
+  });
+
   it("uses each job's own duration for the avgDurationMs series, not an average", () => {
     const records = [
       job(0, RunStatus.COMPLETE, 1_000),
@@ -181,5 +199,15 @@ describe("jobRecordsFromSlice ids", () => {
       { key: "0x1234", value: { id: "0x1234", status: "FAILED" } },
     ] as unknown[]);
     expect(records.map((r) => r.id)).toEqual(["0x1234", "0xabcd", "0xabcd"]);
+  });
+});
+
+describe("countsTowardSuccessRate (#579)", () => {
+  it("counts completed and failed jobs, not cancelled or unfinished ones", () => {
+    expect(countsTowardSuccessRate(RunStatus.COMPLETE)).toBe(true);
+    expect(countsTowardSuccessRate(RunStatus.FAILED)).toBe(true);
+    expect(countsTowardSuccessRate(RunStatus.CANCELLED)).toBe(false);
+    expect(countsTowardSuccessRate(RunStatus.STARTED)).toBe(false);
+    expect(countsTowardSuccessRate(undefined)).toBe(false);
   });
 });
