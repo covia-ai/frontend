@@ -12,7 +12,7 @@ The frontend doesn't produce agent replies: the venue and the model do, and the 
 ## How it runs
 
 - A Playwright project, `evals`, with specs in `e2e/evals/*.spec.ts`. It reuses `e2e/fixtures/real-venue.ts` against a local venue that has a real model key.
-- It doesn't run on every PR. It runs by hand (`pnpm test:evals`), or nightly later on.
+- **Manual only (D3):** run `pnpm test:evals` by hand, for example after a venue upgrade or a model change. Evals are not part of CI or any PR check. CI runs only `--project=mocked`, and the `evals` project must stay out of it.
 - The key comes from an environment variable (`OPENAI_API_KEY`) and is stored as a venue secret by the harness. It's never committed and is scrubbed from transcripts and reports.
 
 ## Scoring
@@ -42,7 +42,7 @@ The frontend doesn't produce agent replies: the venue and the model do, and the 
 ## Phases
 
 - [ ] **Phase 1:** harness and fixed checks; the Starters and Failure UX sets; no judge.
-  - [ ] `evals` project in `playwright.config.ts` and a `test:evals` script
+  - [ ] `evals` project in `playwright.config.ts` and a `test:evals` script; check that `test:e2e`, `test:e2e:venue` and CI don't pick it up
   - [ ] key handling: read from the environment, store as a venue secret, scrub from output
   - [ ] transcript capture: UI text, plus venue sessions, jobs and inbox through the SDK
   - [ ] Failure UX set (runs without a key)
@@ -50,7 +50,7 @@ The frontend doesn't produce agent replies: the venue and the model do, and the 
   - [ ] JSON results file per run
 - [ ] **Phase 2:** the Tool use, Honesty, HITL, Security and Sessions sets, with fixed checks.
 - [ ] **Phase 3:** LLM judge and rubric, calibration on about 30 hand-scored transcripts, and a comparison with the last run.
-- [ ] **Phase 4 (optional):** a nightly CI job, once D3 is decided.
+- ~~Phase 4: a nightly CI job.~~ Dropped for now (D3). Revisit if manual runs prove useful.
 
 ## Decisions
 
@@ -58,7 +58,7 @@ The frontend doesn't produce agent replies: the venue and the model do, and the 
 |---|---|---|---|
 | D1 | Model provider and key for the eval venue | **Open** | An OpenAI key from Chirdeep is available. Ask for a dedicated evals key with a monthly spending cap. |
 | D2 | Who owns judging reply quality: frontend, covia or both | **Open** | Brittleboye or Mike may want a say. |
-| D3 | Run evals in CI (a nightly GitHub Actions secret) | **Open** | Needs Chirdeep's OK under POL-11, because venue test data goes to OpenAI. |
+| D3 | Run evals in CI | **Decided 2026-12-04: no, manual only** | Not part of PR checks or CI. The key stays local, so no GitHub secret and no POL-11 CI question. |
 | D4 | Which agent model and which judge model | **Open** | They should differ. Both are OpenAI if D1 stays OpenAI-only. |
 | D5 | Pass thresholds: median 4 or more, 3 runs, 80% judge agreement | Proposed | Revisit after calibration. |
 | D6 | Where the plan lives | **Decided 2026-12-04** | Local branch `test/agent-evals`, `e2e/evals/PLAN.md`; may be thrown away. |
@@ -66,3 +66,4 @@ The frontend doesn't produce agent replies: the venue and the model do, and the 
 ## Log
 
 - **2026-12-04:** branch created from `develop` (`ae134be`), and this plan written.
+- **2026-12-04:** D3 decided: evals run by hand only, never in CI or on PRs.
