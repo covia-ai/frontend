@@ -41,13 +41,13 @@ The frontend doesn't produce agent replies: the venue and the model do, and the 
 
 ## Phases
 
-- [ ] **Phase 1:** harness and fixed checks; the Starters and Failure UX sets; no judge.
-  - [ ] `evals` project in `playwright.config.ts` and a `test:evals` script; check that `test:e2e`, `test:e2e:venue` and CI don't pick it up
-  - [ ] key handling: read from the environment, store as a venue secret, scrub from output
-  - [ ] transcript capture: UI text, plus venue sessions, jobs and inbox through the SDK
-  - [ ] Failure UX set (runs without a key)
-  - [ ] Starters set
-  - [ ] JSON results file per run
+- [ ] **Phase 1:** harness and fixed checks; the Starters and Failure UX sets; no judge. *Built 2026-12-04; the Starters still need a run with the key.*
+  - [x] `evals` project in `playwright.config.ts` (240 s timeout, `EVAL_REPEATS` repeats, default 3, no retries) and a `test:evals` script. Checked: the `mocked` and `venue` projects list 0 eval tests.
+  - [x] key handling: read from the environment by the `modelKey` fixture, which skips model scenarios when the key is unset. Stored as the user's venue secret. `scrub()` removes it, and anything shaped like `sk-…`, from every result.
+  - [x] transcript capture: the venue's sessions through the SDK (content, tool calls and tool results; system turns left out), plus the outcome on screen (reply, failed-send or error toast). The inbox is left for phase 2.
+  - [x] Failure UX set (runs without a key): no key → the dialog asks for one; a rejected key → a failure is shown and the key never appears; an unavailable model operation → a failure is shown. All 3 pass on a local venue (0.13.0-SNAPSHOT).
+  - [x] Starters set: the 4 home starters. Checks: the chip fills the composer without sending, a reply arrives, the assistant uses OpenAI, the venue holds the prompt and a reply that isn't an echo, no error toast, the key never appears, and tool calls are recorded. **Not yet run with a real key.**
+  - [x] JSON results file per run: `eval-results/<timestamp>.json` (git-ignored), plus a pass/fail summary for each scenario (`e2e/evals/reporter.ts`)
 - [ ] **Phase 2:** the Tool use, Honesty, HITL, Security and Sessions sets, with fixed checks.
 - [ ] **Phase 3:** LLM judge and rubric, calibration on about 30 hand-scored transcripts, and a comparison with the last run.
 - ~~Phase 4: a nightly CI job.~~ Dropped for now (D3). Revisit if manual runs prove useful.
@@ -68,3 +68,14 @@ The frontend doesn't produce agent replies: the venue and the model do, and the 
 - **2026-12-04:** branch created from `develop` (`ae134be`), and this plan written.
 - **2026-12-04:** D3 decided: evals run by hand only, never in CI or on PRs.
 - **2026-12-04:** D1 decided: one OpenAI key is enough.
+- **2026-12-04:** phase 1 harness built. Without a key, Failure UX passes 3/3 and Starters skip. Found while testing: the venue's default OpenAI model is `gpt-5.6-terra`, and the venue masks a rejected key in its error (`sk-eval-****…`).
+
+## Running
+
+```bash
+# 1. a local venue, from the covia repo
+java -jar venue/target/covia.jar local-dev.json
+# 2. the evals (Starters skip without the key)
+OPENAI_API_KEY=… pnpm test:evals          # 3 runs per scenario
+EVAL_REPEATS=1 OPENAI_API_KEY=… pnpm test:evals   # quick single pass
+```

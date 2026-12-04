@@ -122,3 +122,7 @@ hard-coding it, and prefer the venue's `v/test/ops/*` operations (`echo`,
 - Seed data with unique, obvious strings (`"mock-output-7f3a"`) so a match can't be accidental.
 - One behaviour per test. Tests run in parallel, each with its own browser context.
 - `pnpm exec playwright codegen localhost:3000` records clicks into a draft spec; tidy it after.
+
+## Agent behaviour evals (manual only)
+
+`e2e/evals/` rates what the assistant does on a real venue and, for most scenarios, a real model. It runs by hand with `OPENAI_API_KEY=… pnpm test:evals`, never in CI. It writes `eval-results/<timestamp>.json`. The plan, decisions and progress are in [`evals/PLAN.md`](evals/PLAN.md).
