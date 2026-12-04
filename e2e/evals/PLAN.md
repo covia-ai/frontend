@@ -80,4 +80,4 @@ OPENAI_API_KEY=… pnpm test:evals          # 3 runs per scenario
 EVAL_REPEATS=1 OPENAI_API_KEY=… pnpm test:evals   # quick single pass
 ```
 - **2026-12-04:** the first keyed run failed 4/4 because the key file began with a UTF-8 byte-order mark and ended with a newline. The venue's `Authorization` header was invalid (`IllegalArgumentException`). After cleaning the file, 4/4 pass. The harness now strips a byte-order mark and whitespace from the key (`envModelKey`).
-- **2026-12-04, security finding (venue):** on that error, the venue logs the **whole key in plain text** (`invalid header value: "Bearer …"`). It isn't shown to the user or kept in job records; only the server log has it. To report on covia-ai/security.
+- **2026-12-04, security finding (venue):** on that error, the venue logs the **whole key in plain text** (`invalid header value: "Bearer …"`). It isn't shown to the user or kept in job records; only the server log has it. Filed as covia-ai/security#65.
