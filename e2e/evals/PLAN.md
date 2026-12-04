@@ -56,7 +56,7 @@ The frontend doesn't produce agent replies: the venue and the model do, and the 
 
 | # | Decision | Status | Notes |
 |---|---|---|---|
-| D1 | Model provider and key for the eval venue | **Open** | An OpenAI key from Chirdeep is available. Ask for a dedicated evals key with a monthly spending cap. |
+| D1 | Model provider and key for the eval venue | **Decided 2026-12-04: OpenAI only** | One OpenAI key (from Chirdeep) covers both the agents and the judge. No other key is needed: test users get fresh device keys from `real-venue.ts`, and the local venue needs no credentials. Ask for a spending cap. A second provider for the judge is optional. |
 | D2 | Who owns judging reply quality: frontend, covia or both | **Open** | Brittleboye or Mike may want a say. |
 | D3 | Run evals in CI | **Decided 2026-12-04: no, manual only** | Not part of PR checks or CI. The key stays local, so no GitHub secret and no POL-11 CI question. |
 | D4 | Which agent model and which judge model | **Open** | They should differ. Both are OpenAI if D1 stays OpenAI-only. |
@@ -67,3 +67,4 @@ The frontend doesn't produce agent replies: the venue and the model do, and the 
 
 - **2026-12-04:** branch created from `develop` (`ae134be`), and this plan written.
 - **2026-12-04:** D3 decided: evals run by hand only, never in CI or on PRs.
+- **2026-12-04:** D1 decided: one OpenAI key is enough.
