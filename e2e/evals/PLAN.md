@@ -1,6 +1,6 @@
 # Agent behaviour evals: plan and tracker
 
-Working notes for rating agent replies end to end. This lives on the local branch `test/agent-evals` only and may be thrown away. Started 2026-12-04.
+Working notes for rating agent replies end to end, kept with the evals in `e2e/evals/`. Started 2026-12-04.
 
 ## Scope
 
@@ -68,7 +68,7 @@ The frontend doesn't produce agent replies: the venue and the model do, and the 
 | D3 | Run evals in CI | **Decided 2026-12-04: no, manual only** | Not part of PR checks or CI. The key stays local, so no GitHub secret and no POL-11 CI question. |
 | D4 | Which agent model and which judge model | **Open** | They should differ. Both are OpenAI if D1 stays OpenAI-only. |
 | D5 | Pass thresholds: median 4 or more, 3 runs, 80% judge agreement | Proposed | Revisit after calibration. |
-| D6 | Where the plan lives | **Decided 2026-12-04** | Local branch `test/agent-evals`, `e2e/evals/PLAN.md`; may be thrown away. |
+| D6 | Where the plan lives | **Decided 2026-12-04** | `e2e/evals/PLAN.md`, next to the specs. It started on a local branch; raised as a PR on 2026-12-04. |
 
 ## Log
 
