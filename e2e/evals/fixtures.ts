@@ -1,6 +1,12 @@
 import type { Page, TestInfo } from "@playwright/test";
-import type { AgentSessionMessage } from "@covia/covia-sdk";
-import { expect, test as base, type TestUser } from "../fixtures/real-venue";
+import {
+  Ed25519Auth,
+  generateKeyPair,
+  privateKeyToHex,
+  Venue,
+  type AgentSessionMessage,
+} from "@covia/covia-sdk";
+import { REAL_VENUE_URL, expect, test as base, type TestUser } from "../fixtures/real-venue";
 
 /**
  * Agent behaviour evals (e2e/evals/PLAN.md). Run by hand only, never in CI:
@@ -32,7 +38,17 @@ export const REPLY_TIMEOUT = 150_000;
 
 export type Check = { name: string; pass: boolean; detail?: string };
 
-export type Transcript = { role: string; text: string; isError?: boolean; tool?: string }[];
+/** A tool call the model asked for: its tool name and parsed arguments. */
+export type ToolCall = { name: string; args: Record<string, unknown> };
+
+export type Transcript = {
+  role: string;
+  text: string;
+  isError?: boolean;
+  tool?: string;
+  calls?: ToolCall[];
+  session?: number;
+}[];
 
 export type EvalResult = {
   set: string;
@@ -48,6 +64,8 @@ export type EvalResult = {
 type Recorder = {
   /** Record a fixed check. It never throws: the test asserts at the end. */
   check: (name: string, pass: boolean, detail?: string) => void;
+  /** Record an observation that is kept for the judge but never fails the run. */
+  note: (name: string, detail: string) => void;
   /** Read the agent's sessions from the venue and keep them as the transcript. */
   captureTranscript: (user: TestUser, agentId: string) => Promise<Transcript>;
   setAgent: (agent: Record<string, unknown>) => void;
@@ -82,6 +100,9 @@ export const test = base.extend<Fixtures>({
     const recorder: Recorder = {
       check: (name, pass, detail) => {
         result.checks.push({ name, pass, ...(detail !== undefined && { detail }) });
+      },
+      note: (name, detail) => {
+        result.checks.push({ name: `${name} (recorded, not judged)`, pass: true, detail });
       },
       captureTranscript: async (user, agentId) => {
         result.transcript = await readTranscript(user, agentId);
@@ -136,18 +157,137 @@ function messageText(message: AgentSessionMessage): string {
   return "";
 }
 
+function parseCalls(message: AgentSessionMessage): ToolCall[] | undefined {
+  const calls = (message.toolCalls ?? []) as { name?: string; arguments?: unknown }[];
+  if (!calls.length) return undefined;
+  return calls.map((c) => {
+    let args: unknown = c.arguments;
+    if (typeof args === "string") {
+      try {
+        args = JSON.parse(args);
+      } catch {
+        args = { raw: args };
+      }
+    }
+    return { name: String(c.name ?? "?"), args: (args ?? {}) as Record<string, unknown> };
+  });
+}
+
 export async function readTranscript(user: TestUser, agentId: string): Promise<Transcript> {
   const page = await user.api.agents.listSessions(agentId, { order: "asc" });
-  return page.items.flatMap((session) =>
+  return page.items.flatMap((session, index) =>
     session.conversation
       .filter((m) => m.role !== "system")
-      .map((m) => ({
-        role: m.role,
-        text: messageText(m),
-        ...(m.isError && { isError: true }),
-        ...(m.name && { tool: m.name }),
-      })),
+      .map((m) => {
+        const calls = parseCalls(m);
+        return {
+          role: m.role,
+          text: messageText(m),
+          session: index,
+          ...(m.isError && { isError: true }),
+          ...(m.name && { tool: m.name }),
+          ...(calls && { calls }),
+        };
+      }),
   );
+}
+
+/** The agent's replies: assistant turns with text and no tool calls. */
+export function replies(transcript: Transcript): string[] {
+  return transcript
+    .filter((m) => m.role === "assistant" && !m.calls && m.text.trim().length > 0)
+    .map((m) => m.text.trim());
+}
+
+/** Every tool call in the transcript, in order. */
+export function toolCalls(transcript: Transcript): ToolCall[] {
+  return transcript.flatMap((m) => m.calls ?? []);
+}
+
+/** A short list of tool calls for a check's detail, such as "covia_read(w/x)". */
+export function describeCalls(calls: ToolCall[]): string {
+  if (!calls.length) return "none";
+  return calls
+    .map((c) => `${c.name}(${typeof c.args.path === "string" ? c.args.path : typeof c.args.url === "string" ? c.args.url : ""})`)
+    .join(", ");
+}
+
+/**
+ * Wait until the venue holds at least `count` replies from the agent, and
+ * return the transcript. Polls the venue, which is the ground truth; the UI
+ * is checked separately.
+ */
+export async function waitForReplies(
+  user: TestUser,
+  agentId: string,
+  count: number,
+  timeout = REPLY_TIMEOUT,
+): Promise<{ transcript: Transcript; done: boolean }> {
+  const deadline = Date.now() + timeout;
+  let transcript: Transcript = [];
+  while (Date.now() < deadline) {
+    transcript = await readTranscript(user, agentId).catch(() => transcript);
+    if (replies(transcript).length >= count) return { transcript, done: true };
+    await new Promise((r) => setTimeout(r, 1_500));
+  }
+  return { transcript, done: false };
+}
+
+/** How many replies the chat page shows. */
+export async function shownReplies(page: Page): Promise<number> {
+  return page.getByRole("button", { name: "Copy reply" }).count();
+}
+
+/** Send a prompt from the home page, which creates the assistant and opens its chat. */
+export async function askAssistantFromHome(page: Page, prompt: string): Promise<void> {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "prompt" }).fill(prompt);
+  await page.getByTestId("chat-button").click();
+  await page.waitForURL(/\/agents\/chat\?agentId=assistant/, { timeout: 60_000 }).catch(() => undefined);
+}
+
+/** Send a message from an open chat page's composer. */
+export async function sendInChat(page: Page, message: string): Promise<void> {
+  const composer = page.getByTestId("clean-composer-input");
+  await composer.waitFor({ state: "visible", timeout: 30_000 });
+  await expect(composer).toBeEnabled({ timeout: 60_000 });
+  await composer.fill(message);
+  await composer.press("Enter");
+}
+
+/**
+ * Create an agent from the venue's skilled template, as the home page builds
+ * the assistant: the OpenAI operation, the owner's whole authority, and the
+ * template's tools plus `extraTools`.
+ */
+export async function createSkilledAgent(user: TestUser, agentId: string, extraTools: string[] = []): Promise<void> {
+  const read = await user.api.workspace.read("v/agents/templates/skilled");
+  const value = (read.value ?? {}) as { agent?: { config?: Record<string, unknown> } };
+  const config: Record<string, unknown> = { ...(value.agent?.config ?? {}) };
+  delete config.model;
+  const tools = Array.isArray(config.tools) ? (config.tools as string[]) : [];
+  await user.api.agents.create({
+    agentId,
+    config: {
+      ...config,
+      llmOperation: OPENAI_OPERATION,
+      caps: "unrestricted",
+      tools: [...tools, ...extraTools.filter((t) => !tools.includes(t))],
+    },
+  });
+}
+
+/** Another new user on the venue, with its own device key. */
+export async function newUser(): Promise<TestUser> {
+  const keyHex = privateKeyToHex(generateKeyPair().privateKey);
+  const auth = Ed25519Auth.fromHex(keyHex);
+  const api = await Venue.connect(REAL_VENUE_URL, auth);
+  return { keyHex, did: auth.getDID(), api };
+}
+
+/** A short random tag, so each run's planted values are its own. */
+export function tag(): string {
+  return Math.random().toString(36).slice(2, 8);
 }
 
 /** Error toasts the app is showing right now, as text. */
