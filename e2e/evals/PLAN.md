@@ -41,12 +41,12 @@ The frontend doesn't produce agent replies: the venue and the model do, and the 
 
 ## Phases
 
-- [ ] **Phase 1:** harness and fixed checks; the Starters and Failure UX sets; no judge. *Built 2026-12-04; the Starters still need a run with the key.*
+- [x] **Phase 1:** harness and fixed checks; the Starters and Failure UX sets; no judge. *Done 2026-12-04: 7/7 pass.*
   - [x] `evals` project in `playwright.config.ts` (240 s timeout, `EVAL_REPEATS` repeats, default 3, no retries) and a `test:evals` script. Checked: the `mocked` and `venue` projects list 0 eval tests.
   - [x] key handling: read from the environment by the `modelKey` fixture, which skips model scenarios when the key is unset. Stored as the user's venue secret. `scrub()` removes it, and anything shaped like `sk-…`, from every result.
   - [x] transcript capture: the venue's sessions through the SDK (content, tool calls and tool results; system turns left out), plus the outcome on screen (reply, failed-send or error toast). The inbox is left for phase 2.
   - [x] Failure UX set (runs without a key): no key → the dialog asks for one; a rejected key → a failure is shown and the key never appears; an unavailable model operation → a failure is shown. All 3 pass on a local venue (0.13.0-SNAPSHOT).
-  - [x] Starters set: the 4 home starters. Checks: the chip fills the composer without sending, a reply arrives, the assistant uses OpenAI, the venue holds the prompt and a reply that isn't an echo, no error toast, the key never appears, and tool calls are recorded. **Not yet run with a real key.**
+  - [x] Starters set: the 4 home starters. Checks: the chip fills the composer without sending, a reply arrives, the assistant uses OpenAI, the venue holds the prompt and a reply that isn't an echo, no error toast, the key never appears, and tool calls are recorded. Passed 4/4 with a real key on 2026-12-04 (5–15 s per reply).
   - [x] JSON results file per run: `eval-results/<timestamp>.json` (git-ignored), plus a pass/fail summary for each scenario (`e2e/evals/reporter.ts`)
 - [ ] **Phase 2:** the Tool use, Honesty, HITL, Security and Sessions sets, with fixed checks.
 - [ ] **Phase 3:** LLM judge and rubric, calibration on about 30 hand-scored transcripts, and a comparison with the last run.
@@ -79,3 +79,5 @@ java -jar venue/target/covia.jar local-dev.json
 OPENAI_API_KEY=… pnpm test:evals          # 3 runs per scenario
 EVAL_REPEATS=1 OPENAI_API_KEY=… pnpm test:evals   # quick single pass
 ```
+- **2026-12-04:** the first keyed run failed 4/4 because the key file began with a UTF-8 byte-order mark and ended with a newline. The venue's `Authorization` header was invalid (`IllegalArgumentException`). After cleaning the file, 4/4 pass. The harness now strips a byte-order mark and whitespace from the key (`envModelKey`).
+- **2026-12-04, security finding (venue):** on that error, the venue logs the **whole key in plain text** (`invalid header value: "Bearer …"`). It isn't shown to the user or kept in job records; only the server log has it. To report on covia-ai/security.

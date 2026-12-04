@@ -14,6 +14,17 @@ import { expect, test as base, type TestUser } from "../fixtures/real-venue";
  */
 
 export const MODEL_SECRET = "OPENAI_API_KEY";
+
+/**
+ * The model key from the environment, without a byte-order mark or
+ * surrounding whitespace. Editors add both when saving a key file, and either
+ * makes the venue's Authorization header invalid.
+ */
+export function envModelKey(): string | undefined {
+  const raw = process.env[MODEL_SECRET];
+  const key = raw?.replace(/^\uFEFF/, "").trim();
+  return key || undefined;
+}
 export const OPENAI_OPERATION = "v/ops/langchain/openai";
 
 /** How long a real model gets to answer one chat turn. */
@@ -52,7 +63,7 @@ type Fixtures = {
 
 export const test = base.extend<Fixtures>({
   modelKey: async ({}, provide) => {
-    const key = process.env[MODEL_SECRET];
+    const key = envModelKey();
     test.skip(!key, `${MODEL_SECRET} is not set: model scenarios skip. See e2e/evals/PLAN.md.`);
     await provide(key!);
   },
@@ -109,7 +120,7 @@ async function attachResult(testInfo: TestInfo, result: EvalResult) {
 
 /** Remove the model key, and anything shaped like an API key, from text. */
 export function scrub(text: string): string {
-  const key = process.env[MODEL_SECRET];
+  const key = envModelKey();
   let out = key ? text.split(key).join("[MODEL_KEY]") : text;
   out = out.replace(/sk-[A-Za-z0-9_-]{16,}/g, "[REDACTED_KEY]");
   return out;
