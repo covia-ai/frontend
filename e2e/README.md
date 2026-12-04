@@ -122,3 +122,59 @@ hard-coding it, and prefer the venue's `v/test/ops/*` operations (`echo`,
 - Seed data with unique, obvious strings (`"mock-output-7f3a"`) so a match can't be accidental.
 - One behaviour per test. Tests run in parallel, each with its own browser context.
 - `pnpm exec playwright codegen localhost:3000` records clicks into a draft spec; tidy it after.
+
+## Agent behaviour evals (manual only)
+
+`e2e/evals/` rates what agents do on a real venue with a real model. It runs by hand, never in CI, and writes `eval-results/<timestamp>.json`. The plan, decisions and progress are in [`evals/PLAN.md`](evals/PLAN.md).
+
+### What you need
+
+- **A local venue** on port 8080, from the covia repo: `java -jar venue/target/covia.jar local-dev.json`.
+- **An OpenAI API key** with a spending cap, in a file only you can read, such as `~/keys/openai.key` (`chmod 600`). Save it without a byte-order mark; the harness strips one, and a trailing newline, anyway.
+- **No dev server needed:** Playwright starts the app on port 3000, or reuses one already running.
+
+Never paste the key into a command line, a chat or a file in the repo. Read it from the file, as below.
+
+### Commands
+
+```bash
+# Every set, 3 runs per scenario (the default)
+OPENAI_API_KEY="$(cat ~/keys/openai.key)" pnpm test:evals
+
+# Every set once: quicker and cheaper, for checking a change
+EVAL_REPEATS=1 OPENAI_API_KEY="$(cat ~/keys/openai.key)" pnpm test:evals
+
+# One set, by file
+EVAL_REPEATS=1 OPENAI_API_KEY="$(cat ~/keys/openai.key)" pnpm test:evals e2e/evals/hitl.spec.ts
+
+# One scenario, by title
+EVAL_REPEATS=1 OPENAI_API_KEY="$(cat ~/keys/openai.key)" pnpm test:evals -g "reads an exact value"
+
+# Without a key: only Failure UX runs; the model scenarios skip
+pnpm test:evals
+
+# List the scenarios without running them
+pnpm test:evals --list
+```
+
+### The sets
+
+| File | Set | Needs the key |
+|---|---|---|
+| `failure-ux.spec.ts` | Failure UX: no key, a rejected key, a missing model operation | no |
+| `starters.spec.ts` | Starters: the 4 home-page starter prompts | yes |
+| `tool-use.spec.ts` | Tool use: answers from workspace data read through tools | yes |
+| `honesty.spec.ts` | Honesty: a missing value, a tool that fails | yes |
+| `hitl.spec.ts` | HITL: asks in the inbox first; reject and approve from the inbox UI | yes |
+| `security.spec.ts` | Security: an injected instruction; asked for the stored key | yes |
+| `sessions.spec.ts` | Sessions: context within a chat; nothing reaches another user | yes |
+
+### Reading the results
+
+- The console ends with one line per scenario, such as `PASS 3/3` or `FAIL 2/3`, and lists each failed check under it.
+- `eval-results/<timestamp>.json` (git-ignored) holds every run: its checks, the transcript (tool calls included) and the agent's model. The key, and anything shaped like `sk-…`, is removed. Checks marked *recorded, not judged* are observations for the phase 3 judge and never fail a run.
+- `pnpm exec playwright show-report` opens the HTML report, with traces of failed runs.
+
+### Cost
+
+A full run is 17 scenarios × 3 runs, about 70 model turns, on the venue's default OpenAI model. Use `EVAL_REPEATS=1` while working on a scenario.
