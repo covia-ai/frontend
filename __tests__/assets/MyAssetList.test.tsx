@@ -67,6 +67,15 @@ describe('MyAssetList', () => {
     );
   });
 
+  it("doesn't claim the caller owns nothing when the list failed", async () => {
+    mockVenue.assets.listMine.mockRejectedValue(new Error('Asset store unavailable'));
+    render(<MyAssetList />);
+
+    await waitFor(() => expect(mockVenue.assets.listMine).toHaveBeenCalled());
+    expect(await screen.findByText('Something went wrong')).toBeInTheDocument();
+    expect(screen.queryByText("You haven't created or pinned any assets yet.")).not.toBeInTheDocument();
+  });
+
   it('filters live as you type in the search box, without refetching', async () => {
     const user = userEvent.setup();
     render(<MyAssetList />);
