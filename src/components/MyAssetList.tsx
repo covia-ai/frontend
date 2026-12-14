@@ -80,9 +80,13 @@ export function MyAssetList() {
           <Spinner variant="ellipsis" className="text-primary" size={64} />
         </div>
       ) : visibleItems.length === 0 ? (
-        <p className="text-sm text-muted-foreground py-8 text-center">
-          {assets.length === 0 ? "You haven't created or pinned any assets yet." : "No artifacts match this search."}
-        </p>
+        // A failed read has shown its error above: it says nothing about
+        // whether the user has any assets.
+        loadError && assets.length === 0 ? null : (
+          <p className="text-sm text-muted-foreground py-8 text-center">
+            {assets.length === 0 ? "You haven't created or pinned any assets yet." : "No artifacts match this search."}
+          </p>
+        )
       ) : (
         <>
           <div className={CARD_GRID_CLASS}>
