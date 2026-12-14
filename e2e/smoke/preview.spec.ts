@@ -17,12 +17,17 @@ const PREVIEW_VENUES = [
 
 // Console errors that are expected on preview:
 // - the local venue (127.0.0.1:8080) the preview app also lists can't be
-//   reached from a deployed https page;
+//   reached from a deployed https page. How that fails depends on the machine
+//   (a CORS/private-network block naming the address, or a refused connection
+//   whose message names only the error), so match on the text or the source;
 // - the sign-in buttons probe each venue's /login for OAuth providers, and a
 //   venue with none configured answers 404 (src/hooks/use-oauth-sign-in.ts).
-const EXPECTED_ERRORS = [/127\.0\.0\.1:8080/, /Failed to load resource: net::ERR_FAILED/];
+const LOCAL_VENUE = /127\.0\.0\.1:8080/;
 const isExpected = (text: string, url: string) =>
-  EXPECTED_ERRORS.some((re) => re.test(text)) || (/status of 404/.test(text) && url.endsWith(".covia.ai/login"));
+  LOCAL_VENUE.test(text) ||
+  LOCAL_VENUE.test(url) ||
+  /Failed to load resource: net::ERR_FAILED/.test(text) ||
+  (/status of 404/.test(text) && url.endsWith(".covia.ai/login"));
 
 /**
  * Each test records the page's errors and every request that could write to a
