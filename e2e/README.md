@@ -76,8 +76,12 @@ image, which tracks covia `develop`; `VENUE_IMAGE` overrides it):
 ```bash
 .github/e2e/start-venue.sh
 pnpm test:e2e:venue
-docker stop covia-frontend-e2e-venue
+docker stop covia-frontend-e2e-venue covia-frontend-e2e-venue-b
 ```
+
+The script starts two venues: "E2E Venue" on `:8080` and "E2E Venue B" on
+`:8081` (`SECOND_VENUE_URL`), which the venue-switching tests add by URL.
+Without the second one, only those tests fail.
 
 The venue must be at `http://127.0.0.1:8080` (the local venue dev builds
 list), with `users.autoCreate` on, as `local-dev.json` sets. Every other origin
@@ -111,6 +115,7 @@ test("echo runs on the venue", async ({ page, signIn, user }) => {
 | `signIn()` | Open the app already signed in as `user` (call before `goto`) |
 | `jobIds(user)` | The user's job ids on the venue |
 | `jobOps(user)` | The operation each of those jobs ran: assert on this where no jobs are expected |
+| `SECOND_VENUE_URL` | A second venue (`:8081`) for adding and switching venues; reachable from the page like the first |
 | `newUser()` | Another new user, for checking what one user can't see of another's |
 | `createAgent(user, id, config?)` | Create an agent for `user` on the venue's test LLM (`TEST_AGENT_CONFIG`) |
 

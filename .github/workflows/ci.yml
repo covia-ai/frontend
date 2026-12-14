@@ -146,7 +146,10 @@ jobs:
 
       - name: Venue log
         if: failure()
-        run: docker logs covia-frontend-e2e-venue 2>&1 | tail -200
+        run: |
+          for c in covia-frontend-e2e-venue covia-frontend-e2e-venue-b; do
+            echo "== $c"; docker logs "$c" 2>&1 | tail -200
+          done
 
       - name: Upload Playwright report
         if: failure()
