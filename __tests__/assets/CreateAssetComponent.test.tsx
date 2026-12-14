@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { CreateAssetComponent } from '@/components/CreateAssetComponent';
 import { notifyError } from '@/lib/notify';
+import { useAuthStore } from '@/hooks/use-auth';
 
 const pushMock = jest.fn();
 jest.mock('next/navigation', () => ({
@@ -64,6 +65,29 @@ describe('CreateAssetComponent', () => {
     expect(pushMock).toHaveBeenCalledWith(
       `/venues/${encodeURIComponent('did:web:venue-test.covia.ai')}/assets/abc123`,
     );
+  });
+
+  it("opens the new asset at the signed-in user's address, where the venue stores it", async () => {
+    const user = userEvent.setup();
+    const venueId = 'did:web:venue-test.covia.ai';
+    const caller = 'did:key:z6MkCaller';
+    useAuthStore.setState({ authMap: { [venueId]: { type: 'keypair', privateKeyHex: '00', did: caller } } } as any);
+    const register = jest.fn().mockResolvedValue({ id: 'abc123', putContent: jest.fn().mockResolvedValue(undefined) });
+
+    try {
+      render(<CreateAssetComponent venue={{ venueId, assets: { register } } as any} />);
+      await user.click(screen.getByTestId('create-asset-trigger'));
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await user.upload(fileInput, new File(['hi'], 'test.txt', { type: 'text/plain' }));
+      await user.click(screen.getByRole('button', { name: 'upload' }));
+      await user.click(await screen.findByRole('button', { name: 'create asset' }));
+
+      expect(pushMock).toHaveBeenCalledWith(
+        `/venues/${encodeURIComponent(venueId)}/assets/${encodeURIComponent(`${caller}/a/abc123`)}`,
+      );
+    } finally {
+      useAuthStore.setState({ authMap: {} } as any);
+    }
   });
 
   it('keeps the dialog open when asset creation fails', async () => {
