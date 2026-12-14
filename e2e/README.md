@@ -133,6 +133,26 @@ Read what the venue has (`user.api.workspace.read("v/test/ops")`) rather than
 hard-coding it, and prefer the venue's `v/test/ops/*` operations (`echo`,
 `error`, `delay`, …): they exist for testing and touch nothing outside the venue.
 
+## Smoke checks against preview (`e2e/smoke/`)
+
+A few read-only checks against the deployed app: the home page, every preview
+venue reachable, the operations catalogue, an operation's page, public
+artifacts, the skills library, and each venue's overview. Nothing signs in or
+writes, and each test fails on a page or console error, or on any request that
+could write to a venue (only the job-free `POST /mcp` tool listing is allowed).
+
+`.github/workflows/smoke.yml` runs them nightly against preview.covia.ai, and
+by hand from the Actions tab against any deployed URL. Locally:
+
+```bash
+pnpm test:e2e:smoke                                   # preview.covia.ai
+SMOKE_URL=https://<deployment> pnpm test:e2e:smoke   # another preview build
+```
+
+The venues checked are the preview defaults (`src/hooks/use-venues.ts`), named
+in `smoke/preview.spec.ts`; a test there fails when the two drift apart. A
+production build (app.covia.ai) lists other venues, so these checks don't fit it.
+
 ## Conventions
 
 - Locate by role and accessible name (`getByRole("button", { name: "invoke operation" })`),
