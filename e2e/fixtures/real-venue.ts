@@ -29,6 +29,11 @@ import { seedConsent } from "./browser";
  */
 
 export const REAL_VENUE_URL = "http://127.0.0.1:8080";
+/**
+ * A second venue, for tests that add and switch venues. `.github/e2e/start-venue.sh`
+ * starts it beside the first; the app doesn't list it until a test adds it.
+ */
+export const SECOND_VENUE_URL = "http://127.0.0.1:8081";
 
 export type TestUser = {
   /** Private key, hex: what the app stores for a device key. */
@@ -56,13 +61,13 @@ async function fetchStatus(): Promise<StatusData | null> {
   }
 }
 
-/** Refuse every origin except the app and the venue under test. */
+/** Refuse every origin except the app and the venues under test. */
 async function confineToVenue(page: Page, appOrigin: string) {
-  const venueOrigin = new URL(REAL_VENUE_URL).origin;
+  const venueOrigins = [REAL_VENUE_URL, SECOND_VENUE_URL].map((u) => new URL(u).origin);
   await page
     .context()
     .route(
-      (url) => url.origin !== appOrigin && url.origin !== venueOrigin,
+      (url) => url.origin !== appOrigin && !venueOrigins.includes(url.origin),
       (route) => route.abort("connectionrefused"),
     );
 }
