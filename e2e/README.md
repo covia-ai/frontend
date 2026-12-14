@@ -70,11 +70,23 @@ java -jar venue/target/covia.jar local-dev.json   # in ../covia
 pnpm test:e2e:venue
 ```
 
+Or, with Docker and no covia checkout, the venue CI uses (covia's `:dev`
+image, which tracks covia `develop`; `VENUE_IMAGE` overrides it):
+
+```bash
+.github/e2e/start-venue.sh
+pnpm test:e2e:venue
+docker stop covia-frontend-e2e-venue
+```
+
 The venue must be at `http://127.0.0.1:8080` (the local venue dev builds
 list), with `users.autoCreate` on, as `local-dev.json` sets. Every other origin
 is blocked, so the app can't fall back to a hosted venue. Without a venue
 these tests are skipped, and `pnpm test:e2e:venue` fails instead, naming the
-command to start one. They don't run in CI.
+command to start one. CI runs them in the `e2e-venue` job, against a fresh
+venue from `.github/e2e/start-venue.sh`. A venue API change on covia `develop`
+fails that job, even where the mocked suite stays green: update the mock
+(`e2e/fixtures/mock-venue.ts`) to the venue's new shape when it does.
 
 Import from `./fixtures/real-venue`. Each test gets a fresh device key, so it
 runs as a new user: jobs are per user, so tests can't see each other's and run
