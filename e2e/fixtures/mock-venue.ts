@@ -1,4 +1,5 @@
 import { test as base, expect, type Page, type Request, type Route } from "@playwright/test";
+import { createHash } from "node:crypto";
 import { Ed25519Auth } from "@covia/covia-sdk";
 import { seedConsent } from "./browser";
 
@@ -185,6 +186,21 @@ export type MockAgent = {
   timelineLength?: number;
 };
 
+/**
+ * An asset: its metadata (`name` required) and, for a content artifact, the
+ * content its `content` descriptor points at. The id is a content hash the
+ * mock derives from the name.
+ */
+export type MockAsset = {
+  name: string;
+  metadata?: Record<string, Json>;
+  /** The content, served at `/api/v1/content/<DID>/a/<hash>`. */
+  content?: string;
+  contentType?: string;
+};
+
+export type StoredAsset = { owner: string; metadata: Record<string, Json>; content?: string };
+
 export type RecordedRequest = { method: string; path: string; search: string; body: Json };
 
 export type MockVenue = {
@@ -240,6 +256,18 @@ export type MockVenue = {
   /** The secrets as stored now, values included, to check what was set. */
   readonly secrets: Map<string, string>;
   /**
+   * Assets, by where they live: `catalog` is the venue's (`<venue DID>/a/<hash>`,
+   * listed by `GET /api/v1/assets?expand=metadata`), `own` the signed-in
+   * user's (`<user DID>/a/<hash>`, listed by `?scope=own`). Each is readable
+   * by its DID URL and its content served. `POST /api/v1/assets` and
+   * `PUT …/content` add to `own`, as the venue does.
+   */
+  setAssets(assets: { catalog?: MockAsset[]; own?: MockAsset[] }): void;
+  /** The asset id a MockAsset gets: a hash of its name. */
+  assetHash(name: string): string;
+  /** Assets stored now, by hash: owner DID, metadata and content. */
+  readonly assets: Map<string, StoredAsset>;
+  /**
    * Start the page signed in to the mock venue with the fixed test device key,
    * by seeding the persisted `venue-auth` store. Call before `page.goto`.
    */
@@ -263,6 +291,7 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
   let schedules: ScheduledEventRecord[] = [];
   let drives: Record<string, DriveTree> = {};
   const secrets = new Map<string, string>();
+  const assets = new Map<string, StoredAsset>();
   const fileTimes = new Map<string, number>();
   const setAt = (path: string, value: Json) => {
     const keys = path.split("/").filter(Boolean);
@@ -317,6 +346,20 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
       for (const [name, value] of Object.entries(next)) secrets.set(name, value);
     },
     secrets,
+    setAssets({ catalog = [], own = [] }) {
+      assets.clear();
+      const store = (owner: string) => (a: MockAsset) => {
+        const metadata: Record<string, Json> = { name: a.name, ...a.metadata };
+        if (a.content !== undefined) {
+          metadata.content = { contentType: a.contentType ?? "text/plain", sha256: sha256(a.content), ...(a.metadata?.content as object) };
+        }
+        assets.set(nameHash(a.name), { owner, metadata, content: a.content });
+      };
+      catalog.forEach(store(MOCK_VENUE_DID));
+      own.forEach(store(TEST_USER_DID));
+    },
+    assetHash: nameHash,
+    assets,
     onMcp(method, result) {
       mcp.set(method, result);
     },
@@ -355,7 +398,63 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
   // ---- Defaults: what every page reads. Tests override with venue.on(...). ----
 
   venue.on("GET", "/api/v1/status", () => statusBody());
-  venue.on("GET", "/api/v1/assets", () => ({ items: [], total: 0, offset: 0, limit: 100 }));
+  // Assets (shapes checked against a 0.13 venue). The catalogue listing is
+  // DID URLs with metadata inlined; `scope=own` is summaries with the owner's
+  // DID URL as `ref`. Metadata comes back as text/plain JSON, as the venue sends it.
+  const listPage = <T,>(items: T[], url: URL) => {
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number(url.searchParams.get("limit") ?? 100);
+    return { items: items.slice(offset, offset + limit), total: items.length, offset, limit };
+  };
+  venue.on("GET", "/api/v1/assets", (_req, url) => {
+    const entries = [...assets.entries()];
+    if (url.searchParams.get("scope") === "own") {
+      const own = entries.filter(([, a]) => a.owner === TEST_USER_DID);
+      return listPage(
+        own.map(([hash, a]) => ({
+          id: hash,
+          ref: `${TEST_USER_DID}/a/${hash}`,
+          name: a.metadata.name ?? null,
+          type: a.metadata.type ?? null,
+          description: a.metadata.description ?? null,
+        })),
+        url,
+      );
+    }
+    const catalog = entries.filter(([, a]) => a.owner === MOCK_VENUE_DID);
+    return listPage(catalog.map(([hash, a]) => ({ id: `${MOCK_VENUE_DID}/a/${hash}`, metadata: a.metadata })), url);
+  });
+  // A DID URL resolves under that DID only; a bare hash, the venue's or the caller's.
+  const assetAt = (id: string) => {
+    const [, did, hash] = /^(?:(did:[^/]+)\/a\/)?([0-9a-f]{64})$/.exec(id) ?? [];
+    const asset = hash ? assets.get(hash) : undefined;
+    return asset && (!did || asset.owner === did) ? asset : undefined;
+  };
+  venue.on("GET", /^\/api\/v1\/assets\/[^?]+$/, (_req, url) => {
+    const id = decodeURIComponent(url.pathname.slice("/api/v1/assets/".length));
+    const asset = assetAt(id);
+    return asset ? content(JSON.stringify(asset.metadata)) : problem(404, `Asset not found: ${id}`);
+  });
+  venue.on("GET", /^\/api\/v1\/content\/did:/, (_req, url) => {
+    const id = decodeURIComponent(url.pathname.slice("/api/v1/content/".length));
+    const asset = assetAt(id);
+    if (asset?.content === undefined) return problem(404, `Asset not found: ${id}`);
+    const type = (asset.metadata.content as { contentType?: string }).contentType;
+    return content(asset.content, type);
+  });
+  venue.on("POST", "/api/v1/assets", (req) => {
+    const metadata = req.postDataJSON() as Record<string, Json>;
+    const hash = sha256(JSON.stringify(metadata));
+    assets.set(hash, { owner: TEST_USER_DID, metadata });
+    return { [REPLY]: true, status: 201, contentType: "application/json", body: JSON.stringify(hash) } as Reply;
+  });
+  venue.on("PUT", /^\/api\/v1\/assets\/[0-9a-f]{64}\/content$/, (req, url) => {
+    const hash = url.pathname.split("/")[4];
+    const asset = assets.get(hash);
+    if (!asset) return problem(404, `Asset not found: ${hash}`);
+    asset.content = req.postData() ?? "";
+    return `0x${sha256(asset.content)}`;
+  });
   // The caller's job ids, bare hex (no 0x), in the venue's page envelope.
   venue.on("GET", "/api/v1/jobs", () => {
     const items = [...jobs.keys()].map((id) => id.replace(/^0x/, ""));
@@ -654,3 +753,11 @@ export const test = base.extend<{ venue: MockVenue }>({
 });
 
 export { expect };
+
+function sha256(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
+}
+
+function nameHash(name: string): string {
+  return sha256(`mock-asset:${name}`);
+}

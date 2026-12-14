@@ -91,10 +91,7 @@ export const test = base.extend<Fixtures>({
 
   user: async ({ venueStatus }, provide) => {
     void venueStatus;
-    const keyHex = privateKeyToHex(generateKeyPair().privateKey);
-    const auth = Ed25519Auth.fromHex(keyHex);
-    const api = await Venue.connect(REAL_VENUE_URL, auth);
-    await provide({ keyHex, did: auth.getDID(), api });
+    await provide(await newUser());
   },
 
   signIn: async ({ page, user, venueStatus }, provide) => {
@@ -117,6 +114,14 @@ export const test = base.extend<Fixtures>({
     });
   },
 });
+
+/** A new user on the venue, as the `user` fixture gives: for a second user. */
+export async function newUser(): Promise<TestUser> {
+  const keyHex = privateKeyToHex(generateKeyPair().privateKey);
+  const auth = Ed25519Auth.fromHex(keyHex);
+  const api = await Venue.connect(REAL_VENUE_URL, auth);
+  return { keyHex, did: auth.getDID(), api };
+}
 
 /**
  * An agent config that runs without any model credentials: the venue's test

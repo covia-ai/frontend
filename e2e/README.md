@@ -45,6 +45,7 @@ The `venue` fixture:
 | `venue.setJobs([{ id, status, op, … }])` | The user's job history: the job index (`values/list` and `values/slice` on `j`) and the job routes |
 | `venue.setSchedules([{ handle, op, time, … }])` | The user's pending scheduled events (`GET /api/v1/schedules`) |
 | `venue.setDrives({ notes: { "a.txt": "…", reports: { … } } })` | The user's DLFS drives: drive list, folder listings and file content |
+| `venue.setAssets({ catalog, own })` / `venue.assets` | Assets: `catalog` the venue's (`<venue DID>/a/<hash>`, listed with metadata), `own` the user's (`<user DID>/a/<hash>`, listed by `?scope=own` with `ref`). Metadata and content are readable by DID URL; `POST /api/v1/assets` and `PUT …/content` add to `own`. `venue.assetHash(name)` is the id an asset gets |
 | `venue.setSecrets({ NAME: "value" })` / `venue.secrets` | The user's secrets: names listed, `secret:set` and `DELETE` applied, the job's value redacted to `"HIDDEN"` as the venue does |
 | `hitlRequest(id, title, asks, extra?)` | An inbox record as the venue stores it in `h/`. Mount with `setValues({ h: {...}, "v/ops/hitl/respond": operationMeta(...) })`; `hitl:respond` then marks it answered or rejected, and `values/aggregate` counts it for the top bar |
 | `venue.requests` / `venue.invocations()` | What the app sent, for asserting request bodies |
@@ -98,6 +99,7 @@ test("echo runs on the venue", async ({ page, signIn, user }) => {
 | `signIn()` | Open the app already signed in as `user` (call before `goto`) |
 | `jobIds(user)` | The user's job ids on the venue |
 | `jobOps(user)` | The operation each of those jobs ran: assert on this where no jobs are expected |
+| `newUser()` | Another new user, for checking what one user can't see of another's |
 | `createAgent(user, id, config?)` | Create an agent for `user` on the venue's test LLM (`TEST_AGENT_CONFIG`) |
 
 HITL requests need no agent: `hitl:request` with no `user` asks the caller,
