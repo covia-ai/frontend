@@ -258,7 +258,8 @@ export type MockVenue = {
   /**
    * Assets, by where they live: `catalog` is the venue's (`<venue DID>/a/<hash>`,
    * listed by `GET /api/v1/assets?expand=metadata`), `own` the signed-in
-   * user's (`<user DID>/a/<hash>`, listed by `?scope=own`). Each is readable
+   * user's (`<user DID>/a/<hash>`, listed by `?scope=own`, with metadata on
+   * `expand=metadata`). Each is readable
    * by its DID URL and its content served. `POST /api/v1/assets` and
    * `PUT …/content` add to `own`, as the venue does.
    */
@@ -417,6 +418,7 @@ async function installMockVenue(page: Page, appOrigin: string): Promise<MockVenu
           name: a.metadata.name ?? null,
           type: a.metadata.type ?? null,
           description: a.metadata.description ?? null,
+          ...(url.searchParams.get("expand") === "metadata" ? { metadata: a.metadata } : {}),
         })),
         url,
       );

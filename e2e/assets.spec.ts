@@ -112,7 +112,7 @@ test.describe("my artifacts", () => {
     await page.goto("/myartifacts");
 
     await expect(cards(page)).toHaveCount(2);
-    await expect(card(page, "Quarterly notes")).toBeVisible();
+    await expect(card(page, "Quarterly notes")).toContainText("Content Artifact");
     await expect(card(page, "Budget sheet")).toBeVisible();
     await expect(card(page, "Hamlet")).toHaveCount(0);
   });

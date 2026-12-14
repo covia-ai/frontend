@@ -81,7 +81,7 @@ test.describe("real venue: my artifacts", () => {
     await page.goto("/myartifacts");
 
     await expect(cards(page)).toHaveCount(1);
-    await expect(card(page, "E2E Mine")).toBeVisible();
+    await expect(card(page, "E2E Mine")).toContainText("Content Artifact");
     await expect(page.getByText("E2E Mine description")).toBeVisible();
     // Not in the venue-wide catalogue.
     await page.goto("/publicartifacts");
