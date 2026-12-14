@@ -23,8 +23,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { JsonEditor } from "json-edit-react";
 import { Button } from "./ui/button";
-import { Asset, AssetMetadata, Venue } from "@covia/covia-sdk";
+import { Asset, AssetMetadata, didUrl, Namespace, Venue } from "@covia/covia-sdk";
 import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
+import { useAuthStore } from "@/hooks/use-auth";
+import { venueScopedHref } from "@/lib/routes";
 import { gtmEvent } from "@/lib/utils";
 import { getContentTypeForFile } from "@/lib/content-type";
 import { notifyError } from "@/lib/notify";
@@ -72,6 +74,7 @@ export const CreateAssetComponent = ({
     const [creating, setCreating] = useState(false);
     const fallbackVenue = useAuthenticatedVenue();
     const venue = venueProp ?? fallbackVenue;
+    const callerDid = useAuthStore((s) => (venue ? s.authMap[venue.venueId]?.did : undefined));
 
     async function createNewAsset(jsonData: AssetMetadata) {
         if (!venue) return;
@@ -87,7 +90,10 @@ export const CreateAssetComponent = ({
           }
           gtmEvent.createAsset(asset.id);
           setOpen(false);
-          router.push(`/venues/${encodeURIComponent(venue.venueId)}/assets/${asset.id}`);
+          // The new asset is the caller's, at <caller DID>/a/<hash>: a bare hash
+          // would be looked up under the venue's DID, where it isn't.
+          const ref = callerDid ? didUrl(callerDid, Namespace.ASSET, asset.id) : asset.id;
+          router.push(venueScopedHref(venue.venueId, "assets", ref));
         } catch (error: unknown) {
           gtmEvent.createAssetFailed(
             error instanceof Error ? error.message : undefined,

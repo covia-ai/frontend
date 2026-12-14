@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import { DataAsset, type Venue } from "@covia/covia-sdk";
+import { DataAsset, type AssetSummary, type Venue } from "@covia/covia-sdk";
 import { Spinner } from "@/components/ui/shadcn-io/spinner";
 import { AssetCard } from "./AssetCard";
 import { Button } from "./ui/button";
@@ -20,12 +20,17 @@ export function MyAssetList() {
   // without a second server-pagination code path. listMine() returns
   // AssetSummary (id/name/description/type) — no keywords, so My Artifacts cards
   // carry none by design (hydrating each would be an N+1 against the one-GET rule).
+  //
+  // Each asset is the caller's, at `<user DID>/a/<hash>`, which the venue
+  // returns as `ref` (not yet in the SDK's AssetSummary type). That is the
+  // asset's id here, as AssetList's are DID URLs: a bare hash would be opened
+  // under the venue's DID, where the caller's asset isn't.
   const fetchMine = useCallback(
     (venue: Venue) =>
       venue.assets.listMine().then((result) =>
         result.items.map(
-          (item) =>
-            new DataAsset(item.id, venue, {
+          (item: AssetSummary & { ref?: string }) =>
+            new DataAsset(item.ref ?? item.id, venue, {
               name: item.name,
               description: item.description,
               type: item.type,

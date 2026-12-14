@@ -26,12 +26,18 @@ export function operationPathSegments(ref: string): string {
  * so an asset resolves to its bare hash (the link AssetHeader generates) and
  * anything not hash-addressed is encoded whole; `operations/[...id]` takes the
  * address as separate segments.
+ *
+ * An asset under another DID than the venue's, such as a user's own
+ * `<user DID>/a/<hash>` (GET /assets?scope=own returns it as `ref`), keeps the
+ * whole DID URL: the asset page qualifies a bare hash with the venue's DID,
+ * where the venue doesn't have it.
  */
 export function venueScopedHref(venueId: string, type: string, ref: string): string {
   const base = `/venues/${encodeURIComponent(venueId)}/${type}`;
   const address = addressOf(ref);
   if (!address) return base;
   if (type !== "assets") return `${base}/${operationPathSegments(ref)}`;
+  if (ref.startsWith("did:") && parseDidUrl(ref).did !== venueId) return `${base}/${encodeURIComponent(ref)}`;
   return `${base}/${assetHash(ref) ?? encodeURIComponent(address)}`;
 }
 

@@ -8,7 +8,7 @@ import { usePinnedAssets } from '@/hooks/use-pinned-assets';
 // own fetch / client-side-filter logic, mirroring AssetList.test.tsx.
 jest.mock('@/components/AssetCard', () => ({
   AssetCard: ({ asset }: any) => (
-    <div data-testid="asset-card">{asset.metadata?.name ?? asset.id}</div>
+    <div data-testid="asset-card" data-id={asset.id}>{asset.metadata?.name ?? asset.id}</div>
   ),
 }));
 
@@ -57,6 +57,17 @@ describe('MyAssetList', () => {
     expect(mockVenue.assets.listMine).toHaveBeenCalledTimes(1);
     expect(screen.getByText('My First Doc')).toBeInTheDocument();
     expect(screen.getByText('My Second Doc')).toBeInTheDocument();
+  });
+
+  it('identifies each asset by the owner\'s address the venue returns', async () => {
+    mockVenue.assets.listMine.mockResolvedValue({
+      items: [{ id: 'ab12', ref: 'did:key:zUser/a/ab12', name: 'Mine' }],
+      total: 1,
+      offset: 0,
+      limit: 1000,
+    });
+    render(<MyAssetList />);
+    expect(await screen.findByTestId('asset-card')).toHaveAttribute('data-id', 'did:key:zUser/a/ab12');
   });
 
   it('shows an empty state when the caller owns nothing', async () => {

@@ -25,6 +25,12 @@ describe("venueScopedHref", () => {
       .toBe(`/venues/${encodeURIComponent(VENUE)}/assets/${HASH}`);
   });
 
+  it("keeps the whole DID URL for an asset under another DID, such as a user's own", () => {
+    const USER = "did:key:z6MkUserOwnsThisAsset";
+    expect(venueScopedHref(VENUE, "assets", `${USER}/a/${HASH}`))
+      .toBe(`/venues/${encodeURIComponent(VENUE)}/assets/${encodeURIComponent(`${USER}/a/${HASH}`)}`);
+  });
+
   it("falls back to the list for a bare DID", () => {
     expect(venueScopedHref(VENUE, "operations", VENUE)).toBe(`/venues/${encodeURIComponent(VENUE)}/operations`);
   });
