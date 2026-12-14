@@ -1,0 +1,57 @@
+name: Preview smoke
+
+# Read-only browser checks against the deployed preview app (e2e/smoke/):
+# pages load, every preview venue is reachable, and nothing errors. Nothing
+# signs in or writes, so a run creates no users, jobs or assets on the shared
+# venues. Nightly, plus by hand (optionally against another deployed URL).
+# GitHub sends a scheduled run's failure to whoever last changed the schedule.
+
+on:
+  schedule:
+    - cron: "30 2 * * *" # 02:30 UTC
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Deployed preview build to check
+        default: https://preview.covia.ai
+        required: true
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Smoke tests
+        env:
+          SMOKE_URL: ${{ inputs.url || 'https://preview.covia.ai' }}
+        run: pnpm run test:e2e:smoke
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-smoke
+          path: playwright-report/
+          retention-days: 14

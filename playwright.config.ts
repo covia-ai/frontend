@@ -10,11 +10,15 @@ import { defineConfig, devices } from "@playwright/test";
 // - "evals" (e2e/evals/*.spec.ts): agent behaviour evals on a real venue and,
 //   for most scenarios, a real model (OPENAI_API_KEY). Run by hand only with
 //   `pnpm test:evals`, never in CI (e2e/evals/PLAN.md, D3).
+// - "smoke" (e2e/smoke/*.spec.ts): read-only checks against a deployed app at
+//   SMOKE_URL (`pnpm test:e2e:smoke`, preview.covia.ai by default), with no
+//   local server. Run nightly by .github/workflows/smoke.yml.
 //
 // Locally, an already-running `pnpm dev` on :3000 is reused. Never let this
 // start `pnpm build` while dev is up: both write .next/ and dev breaks.
 const PORT = Number(process.env.E2E_PORT ?? 3000);
-const baseURL = `http://localhost:${PORT}`;
+const SMOKE_URL = process.env.SMOKE_URL;
+const baseURL = SMOKE_URL ?? `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -36,7 +40,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    { name: "mocked", testIgnore: ["venue/**", "evals/**"], use: { ...devices["Desktop Chrome"] } },
+    { name: "mocked", testIgnore: ["venue/**", "evals/**", "smoke/**"], use: { ...devices["Desktop Chrome"] } },
     { name: "venue", testMatch: "venue/**/*.spec.ts", use: { ...devices["Desktop Chrome"] } },
     {
       name: "evals",
@@ -47,8 +51,10 @@ export default defineConfig({
       retries: 0,
       use: { ...devices["Desktop Chrome"] },
     },
+    { name: "smoke", testMatch: "smoke/**/*.spec.ts", use: { ...devices["Desktop Chrome"] } },
   ],
-  webServer: {
+  // Smoke runs test a deployed app, so start nothing.
+  webServer: SMOKE_URL ? undefined : {
     // CI tests the production build; the mock venue is the local one that
     // non-production builds list (NEXT_PUBLIC_IS_ENV_PROD=false).
     command: process.env.CI ? `pnpm build && pnpm start --port ${PORT}` : `pnpm dev --port ${PORT}`,
