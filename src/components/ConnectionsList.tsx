@@ -17,6 +17,7 @@ import {
   type ConnectionService,
 } from "@/config/connections";
 import { ConnectionLogo as Logo } from "@/components/ConnectionLogo";
+import { ListLoadError } from "@/components/ListLoadError";
 import { buildVerifyCall, interpretVerify } from "@/lib/connection-verify";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -262,7 +263,7 @@ export function ConnectionsList() {
   // The venue's stored secret names, held with the venue they answer for: a
   // venue switch never shows the previous venue's connections, and a slow reply
   // from it can't land on this one.
-  const { data: storedNames, loading } = useVenueRead<string[]>({
+  const { data: storedNames, loading, error: loadError, reload } = useVenueRead<string[]>({
     venue,
     auth,
     enabled: isAuthenticated,
@@ -518,6 +519,13 @@ export function ConnectionsList() {
         </p>
       </div>
     );
+  }
+
+  // A failed read says nothing about what is connected: showing the catalogue
+  // would mark every service "Not connected" and offer to connect one the user
+  // already has.
+  if (loadError) {
+    return <ListLoadError error={loadError} onRetry={reload} data-testid="connections-load-error" />;
   }
 
   // One card per service, drawn the same in every list. A plain function, not a

@@ -91,6 +91,20 @@ describe("ConnectionsList", () => {
     expect(within(githubCard).getByText("Connected")).toBeInTheDocument();
   });
 
+  it("shows the read's error and Try again, not every service as not connected, when listing fails", async () => {
+    const user = setupUser();
+    mockVenue.secrets.list.mockRejectedValueOnce(new Error("Secret store unavailable"));
+    render(<ConnectionsList />);
+
+    expect(await screen.findByTestId("connections-load-error")).toBeInTheDocument();
+    expect(screen.queryByText("Not connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("GitHub")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("GitHub")).toBeInTheDocument();
+    expect(mockVenue.secrets.list).toHaveBeenCalledTimes(2);
+  });
+
   it("filters the catalogue by search text", async () => {
     const user = setupUser();
     render(<ConnectionsList />);
