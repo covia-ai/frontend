@@ -8,7 +8,9 @@ import { usePinnedAssets } from '@/hooks/use-pinned-assets';
 // own fetch / client-side-filter logic, mirroring AssetList.test.tsx.
 jest.mock('@/components/AssetCard', () => ({
   AssetCard: ({ asset }: any) => (
-    <div data-testid="asset-card" data-id={asset.id}>{asset.metadata?.name ?? asset.id}</div>
+    <div data-testid="asset-card" data-id={asset.id} data-content-type={asset.metadata?.content?.contentType}>
+      {asset.metadata?.name ?? asset.id}
+    </div>
   ),
 }));
 
@@ -68,6 +70,19 @@ describe('MyAssetList', () => {
     });
     render(<MyAssetList />);
     expect(await screen.findByTestId('asset-card')).toHaveAttribute('data-id', 'did:key:zUser/a/ab12');
+  });
+
+  it('reads each asset\'s metadata in the same request, so cards show what it is', async () => {
+    mockVenue.assets.listMine.mockResolvedValue({
+      items: [{ id: 'ab12', ref: 'did:key:zUser/a/ab12', name: 'Notes', metadata: { name: 'Notes', content: { contentType: 'text/plain' } } }],
+      total: 1,
+      offset: 0,
+      limit: 1000,
+    });
+    render(<MyAssetList />);
+
+    expect(await screen.findByTestId('asset-card')).toHaveAttribute('data-content-type', 'text/plain');
+    expect(mockVenue.assets.listMine).toHaveBeenCalledWith({ expand: 'metadata' });
   });
 
   it('shows an empty state when the caller owns nothing', async () => {
