@@ -2,10 +2,11 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Browser end-to-end tests, in two projects:
 // - "mocked" (e2e/*.spec.ts): against a venue mocked in the browser
-//   (e2e/fixtures/mock-venue.ts). No Java venue needed; runs in CI.
+//   (e2e/fixtures/mock-venue.ts). No Java venue needed.
 // - "venue" (e2e/venue/*.spec.ts): against a real venue at 127.0.0.1:8080
 //   (e2e/fixtures/real-venue.ts). Skipped when none is running, unless
-//   E2E_REQUIRE_VENUE is set (pnpm test:e2e:venue).
+//   E2E_REQUIRE_VENUE is set (pnpm test:e2e:venue). CI runs it against a
+//   venue in Docker (.github/e2e/start-venue.sh).
 // - "evals" (e2e/evals/*.spec.ts): agent behaviour evals on a real venue and,
 //   for most scenarios, a real model (OPENAI_API_KEY). Run by hand only with
 //   `pnpm test:evals`, never in CI (e2e/evals/PLAN.md, D3).

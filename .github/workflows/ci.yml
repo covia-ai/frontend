@@ -116,3 +116,42 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 14
+
+  # The same browser tests against a real venue (e2e/venue/), nothing mocked.
+  # The venue runs in Docker from covia's :dev image, which tracks covia
+  # develop, so this also catches the mocked suite drifting from the venue.
+  e2e-venue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Start venue
+        run: .github/e2e/start-venue.sh
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: E2E tests (real venue)
+        run: pnpm run test:e2e:venue
+
+      - name: Venue log
+        if: failure()
+        run: docker logs covia-frontend-e2e-venue 2>&1 | tail -200
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-venue
+          path: playwright-report/
+          retention-days: 14
