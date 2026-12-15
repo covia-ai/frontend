@@ -1,7 +1,7 @@
 
 'use client'
 
-import { ReactFlow, useNodesState, useEdgesState, EdgeTypes, type ColorMode, Controls, Background } from '@xyflow/react';
+import { ReactFlow, useNodesState, useEdgesState, EdgeTypes, Controls, Background } from '@xyflow/react';
 
 import '@xyflow/react/dist/style.css';
 
@@ -11,7 +11,6 @@ import ConstNode from '@/components/diagram/ConstNode';
 import CustomEdge from '@/components/diagram/CustomEdge';
 import OutputNode from '@/components/diagram/OutputNode';
 import { parseOpMetadata } from '@/lib/diagramutils';
-import { useResolvedTheme } from '@/hooks/use-resolved-theme';
 
 const nodeTypes = {
   TaskNode: TaskNode,
@@ -28,7 +27,6 @@ export const DiagramViewer = (props:any) => {
        const parseJson = parseOpMetadata(props.metadata);
        const [nodes, _setNodes, onNodesChange] = useNodesState(parseJson[0]);
        const [edges, _setEdges, onEdgesChange] = useEdgesState(parseJson[1]);
-       const theme = useResolvedTheme();
 
       const defaultViewport = { x: 0, y: 0, zoom: 1.5 };
        return (
@@ -42,7 +40,6 @@ export const DiagramViewer = (props:any) => {
                 edgeTypes={edgeTypes}
                 nodesConnectable={false}
                 className="bg-background"
-                colorMode={(theme === "light" ? "light" : "dark") as ColorMode}
                 fitView
                 defaultViewport={defaultViewport}
               >
