@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { DLFSEntry } from "@covia/covia-sdk";
+import { venueScope } from "@/lib/venue-scope";
+import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
+import type { DLFSEntry, Venue } from "@covia/covia-sdk";
 import {
   ChevronRight,
   Database,
@@ -55,8 +57,13 @@ function formatSize(size?: number): string {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function FilesExplorer({ initialDrive, initialPath }: FilesExplorerProps = {}) {
-  const explorer = useFilesExplorer(initialDrive, initialPath);
+export function FilesExplorer(props: FilesExplorerProps = {}) {
+  const venue = useAuthenticatedVenue();
+  return <Files key={venueScope(venue)} venue={venue} {...props} />;
+}
+
+function Files({ venue, initialDrive, initialPath }: FilesExplorerProps & { venue: Venue | null }) {
+  const explorer = useFilesExplorer(venue, initialDrive, initialPath);
   const webdav = useWebDavInfo(explorer.venue);
   const [downloading, setDownloading] = useState(false);
   const [query, setQuery] = useState("");

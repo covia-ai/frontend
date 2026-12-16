@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { NotFoundError } from "@covia/covia-sdk";
 import { useAgentExplorer } from "@/hooks/use-agent-explorer";
+import { venueScope } from "@/lib/venue-scope";
 import { usePendingChats } from "@/hooks/use-pending-chats";
 
 let mockVenue: any;
@@ -95,6 +96,25 @@ describe("useAgentExplorer — venue switch under an open agent", () => {
     expect(notifyError).not.toHaveBeenCalled();
     expect(result.current.detailError).toBe(false);
     await waitFor(() => expect(result.current.selectedAgentDetail?.agentId).toBe("agent-b"));
+  });
+
+  it("isolates drafts and pending messages across accounts sharing a venue and agent", async () => {
+    mockVenue = makeVenue("same", ["agent"]);
+    const chat = usePendingChats.getState().startPendingChat({
+      scope: venueScope(mockVenue), agentId: "agent", sessionId: null, text: "private", turnsAtSend: 0,
+    });
+    const { result, rerender } = renderHook(() => useAgentExplorer("agent"));
+    await waitFor(() => expect(result.current.selectedAgentDetail).not.toBeNull());
+    act(() => result.current.setMessageText("draft"));
+    expect(result.current.pendingEchoes).toContainEqual(chat);
+
+    mockVenue = makeVenue("same", ["agent"]);
+    rerender();
+    expect(result.current.selectedAgentDetail).toBeNull();
+    expect(result.current.messageText).toBe("");
+    expect(result.current.pendingEchoes).toEqual([]);
+    await waitFor(() => expect(result.current.selectedAgentDetail).not.toBeNull());
+    act(() => usePendingChats.getState().clearPendingChat(chat));
   });
 
   it("still surfaces a real error toast for non-404 failures", async () => {

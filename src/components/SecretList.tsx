@@ -3,7 +3,9 @@
 import { Fragment, useMemo, useState } from "react";
 import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
 import { useStoredValue } from "@/hooks/use-stored-value";
-import { useVenueRead } from "@/hooks/use-venue-read";
+import { useSecretNames, invalidateSecretNames } from "@/hooks/use-secret-names";
+import { venueScope } from "@/lib/venue-scope";
+import type { Venue } from "@covia/covia-sdk";
 import { jobFailure, notifyError, notifySuccess, notifyWarning } from "@/lib/notify";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -70,6 +72,11 @@ export function groupSecretsByProvider(secrets: string[]): { label: string; name
 }
 
 export function SecretList() {
+  const venue = useAuthenticatedVenue();
+  return <Secrets key={venueScope(venue)} venue={venue} />;
+}
+
+function Secrets({ venue }: { venue: Venue | null }) {
   const [newName, setNewName] = useState("");
   const [newValue, setNewValue] = useState("");
   const [adding, setAdding] = useState(false);
@@ -82,21 +89,14 @@ export function SecretList() {
   const [recentStored, refreshRecent] = useStoredValue(recentKeyNames);
   const recent = recentStored ?? NO_NAMES;
 
-  const venue = useAuthenticatedVenue();
   const auth = useCurrentAuth();
   const isAuthenticated = auth !== null;
   const write = useWriteAccess({ signedIn: isAuthenticated });
 
-  const { data: secrets, loading, error, reload: loadSecrets } = useVenueRead<string[]>({
-    venue,
+  const { names: secrets, loading, error, reload: loadSecrets } = useSecretNames(venue, {
     auth,
     enabled: isAuthenticated,
-    initial: [],
     failureTitle: "Unable to load secrets",
-    load: async (v) => {
-      const names = await v.secrets.list();
-      return Array.isArray(names) ? names : [];
-    },
   });
 
   // Grouped name suggestions: recent → your existing keys → common LLM keys.
@@ -127,7 +127,7 @@ export function SecretList() {
         refreshRecent();
         setNewName("");
         setNewValue("");
-        loadSecrets();
+        invalidateSecretNames(venue);
       })
       .catch((err: any) => {
         // Surface the cause — a blind toast hid a JWT-audience 401 for days.
@@ -146,7 +146,7 @@ export function SecretList() {
       .delete(name)
       .then(() => {
         notifySuccess(`Secret "${name}" deleted`);
-        loadSecrets();
+        invalidateSecretNames(venue);
       })
       .catch((err: any) => {
         notifyError("Unable to delete secret", err, venue.baseUrl);

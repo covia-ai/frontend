@@ -23,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { MagicWandIcon } from "@radix-ui/react-icons";
 import { EllipsisVertical, Loader2 } from "lucide-react";
 import { Badge } from "./ui/badge";
+import { venueScope } from "@/lib/venue-scope";
 import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
 import { useVenueRead } from "@/hooks/use-venue-read";
 import { hasStoppedWaiting, usePendingChats } from "@/hooks/use-pending-chats";
@@ -142,7 +143,7 @@ export const AIPrompt = ({ fixedAgentId, onChatStarted, starters, variant = "pag
     const text = prompt.trim();
     // No session id: the venue starts a fresh session and names it as soon as
     // it accepts the message, so the chat surface can show it before the reply.
-    const chat = startPendingChat({ agentId, sessionId: null, text, turnsAtSend: 0 });
+    const chat = startPendingChat({ scope: venueScope(venue), agentId, sessionId: null, text, turnsAtSend: 0 });
     let named = false;
     void dispatchAgentMessage({
       agentId,

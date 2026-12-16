@@ -2,6 +2,7 @@ import React from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
+import { useConnectionCount } from "@/hooks/use-connection-count";
 import { ConnectionsList } from "@/components/ConnectionsList";
 import { CONNECTIONS, connectionSecrets } from "@/config/connections";
 import { VERIFY_FIXTURES } from "./connection-fixtures";
@@ -26,12 +27,13 @@ const mockNotifyError = notifyMock.notifyError;
 const mockNotifySuccess = notifyMock.notifySuccess;
 
 function makeVenue(secretNames: string[]) {
+  const names = new Set(secretNames);
   return {
     baseUrl: "https://venue.example",
     secrets: {
-      list: jest.fn().mockResolvedValue(secretNames),
-      set: jest.fn().mockResolvedValue(undefined),
-      delete: jest.fn().mockResolvedValue(undefined),
+      list: jest.fn(async () => [...names]),
+      set: jest.fn(async (name: string) => { names.add(name); }),
+      delete: jest.fn(async (name: string) => { names.delete(name); }),
     },
     operations: {
       run: jest.fn(),
@@ -207,8 +209,13 @@ describe("ConnectionsList", () => {
   it("disconnects a connected service after confirming, and clears its Connected state", async () => {
     const user = setupUser();
     mockVenue = makeVenue(["GITHUB_TOKEN"]);
-    render(<ConnectionsList />);
+    function SidebarCount() {
+      return <output data-testid="badge">{useConnectionCount()}</output>;
+    }
+    render(<><SidebarCount /><ConnectionsList /></>);
     await screen.findByText("Connected · 1");
+    expect(screen.getByTestId("badge")).toHaveTextContent("1");
+    expect(mockVenue.secrets.list).toHaveBeenCalledTimes(1);
 
     // The disconnect trigger is the icon-only trash button on the connected card.
     const githubCard = screen.getByText("GitHub").closest("div.rounded-xl") as HTMLElement;
@@ -218,7 +225,21 @@ describe("ConnectionsList", () => {
 
     expect(mockVenue.secrets.delete).toHaveBeenCalledWith("GITHUB_TOKEN");
     expect(mockNotifySuccess).toHaveBeenCalledWith("GitHub disconnected");
+    await waitFor(() => expect(screen.getByTestId("badge")).toHaveTextContent("0"));
+    expect(mockVenue.secrets.list).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(screen.queryByText("Connected · 1")).not.toBeInTheDocument());
+  });
+
+  it("drops a pasted credential when changing accounts at the same venue", async () => {
+    const user = setupUser();
+    const { rerender } = render(<ConnectionsList />);
+    const search = screen.getByPlaceholderText(/Search services, or paste a token/);
+    await enter(user, search, "github_pat_fixture");
+    expect(search).toHaveValue("github_pat_fixture");
+    mockVenue = makeVenue([]);
+    rerender(<ConnectionsList />);
+    expect(screen.getByPlaceholderText(/Search services, or paste a token/)).toHaveValue("");
+    await waitFor(() => expect(mockVenue.secrets.list).toHaveBeenCalled());
   });
 
   // Connections and health checks belong to a venue: after a switch, nothing

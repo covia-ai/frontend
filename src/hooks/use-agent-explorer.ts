@@ -16,6 +16,7 @@ import {
   type Venue,
 } from "@covia/covia-sdk";
 import type { AgentDetail, AgentListItem, Session } from "@/config/types";
+import { venueScope } from "@/lib/venue-scope";
 import { useCurrentAuth } from "@/hooks/use-auth";
 import { revalidateVenueOnFailure, useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
 import {
@@ -56,7 +57,7 @@ type AgentExplorerOptions = {
  * and a late reply for the previous selection has nowhere visible to land.
  */
 type AgentKey = string;
-const agentKey = (venue: Venue, agentId: string): AgentKey => `${venue.venueId}\n${agentId}`;
+const agentKey = (venue: Venue, agentId: string): AgentKey => `${venueScope(venue)}\n${agentId}`;
 
 type ListSlot = { venue: Venue; list: AgentListItem[] };
 type DetailSlot = { key: AgentKey; detail: AgentDetail | null; error: boolean };
@@ -143,7 +144,9 @@ export function useAgentExplorer(
 
   const { live, detailVersion, activity } = useAgentLiveEvents(venue, selectedAgentId);
 
-  const pendingChats = usePendingChats((state) => state.pendingChats);
+  const scope = venueScope(venue);
+  const allChats = usePendingChats((state) => state.pendingChats);
+  const pendingChats = useMemo(() => allChats.filter((chat) => chat.scope === scope), [allChats, scope]);
   const startPendingChat = usePendingChats((state) => state.startPendingChat);
   const attachSessionId = usePendingChats((state) => state.attachSessionId);
   const attachJobId = usePendingChats((state) => state.attachJobId);
@@ -601,6 +604,7 @@ export function useAgentExplorer(
     const turnsAtSend = currentSession?.conversation.length ?? 0;
     setFailedSlot((previous) => (previous?.key === key ? null : previous));
     const chat = startPendingChat({
+      scope,
       agentId,
       sessionId,
       text,
@@ -640,7 +644,7 @@ export function useAgentExplorer(
           },
           // In the order typed, each handed over once the one before it is
           // accepted: never held back for a reply.
-          queue: `${venue.venueId}/${agentId}`,
+          queue: key,
           onJob: (jobId) => attachJobId(chat, jobId),
           onSession: (minted) => {
             targetSessionId = minted;
