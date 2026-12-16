@@ -4,8 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Asset, Operation }from "@covia/covia-sdk";
 import { useResolvedVenueContext } from "@/hooks/use-resolved-venue";
-import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { TopBar } from "./admin-panel/TopBar";
+import { VenuePage } from "@/components/VenuePage";
 import { Spinner } from '@/components/ui/shadcn-io/spinner';
 import { OperationCard } from "./OperationCard";
 import { adapterLook } from "./operation-display";
@@ -23,7 +22,6 @@ const OPS_GRID_CLASS =
 import { FiltersSheet } from "./FiltersSheet";
 import { ListToolbar } from "./ListToolbar";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { VenueResolutionState } from "@/components/VenueResolutionState";
 import { useInfiniteWindow } from "@/hooks/use-pagination";
 
 // How many cards to reveal per infinite-scroll step. Operation cards are tall
@@ -53,7 +51,6 @@ export function OperationsList({ venueId }: OperationsListProps = {}) {
 
   const resolvedVenue = useResolvedVenueContext(venueId);
   const {
-    descriptor: venueObj,
     venue,
     auth,
     isAuthenticated,
@@ -183,24 +180,8 @@ export function OperationsList({ venueId }: OperationsListProps = {}) {
     BATCH_SIZE,
   );
 
-  if (venueStatus !== "ready") {
-     return (
-      <ContentLayout>
-        <TopBar venueId={venueId} venueName={venueObj?.metadata.name} />
-        <VenueResolutionState
-          status={venueStatus}
-          error={resolvedVenue.error}
-          icon={PlayCircle}
-          subject="Operations"
-          venueId={venueId}
-        />
-      </ContentLayout>
-     )
-  }
-
   return (
-    <ContentLayout>
-      <TopBar venueId={venueId} venueName={venueObj?.metadata.name}/>
+    <VenuePage resolution={resolvedVenue} venueId={venueId} icon={PlayCircle} subject="Operations">
       <div className="flex flex-col items-center justify-center">
         {!isLoading && assetsMetadata.length > 0 && (
           <div
@@ -323,6 +304,6 @@ export function OperationsList({ venueId }: OperationsListProps = {}) {
         )}
       </div>
 
-    </ContentLayout>
+    </VenuePage>
   );
 }

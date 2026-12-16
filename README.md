@@ -62,6 +62,28 @@ venue at covia 0.10.0 or later.
 
 No NextAuth secret or Google/GitHub credentials are required by this project.
 
+## Frontend patterns
+
+- Resolve a routed venue once with `useResolvedVenueContext`. Pass the result
+  to `VenuePage` for the top bar and connection states. A child mounted only
+  when ready can own its reads. Gate reads in the parent explicitly.
+- Treat the SDK `Venue` instance as the identity of a connection. An account
+  switch can change that instance without changing the venue ID. Key caches
+  by the instance and use `venueScope(venue)` for React keys and in-memory
+  queues. Scope numbers are local to the current runtime. Never persist them
+  or use credentials as identifiers.
+- Use `useVenueRead` for a single venue read. For multi-input queries, keep
+  the client and resource identifier with the result and compare both during
+  render. Test switching accounts while the next read is still pending.
+- Use `listCatalogAssets` for expanded venue listings or `readAssetPages`
+  for progressive results and personal artifacts. Advance by the number of
+  entries received before filtering. Catalog reads must never create jobs.
+- Use `useSecretNames` for lists, badges and pickers. It shares in-flight
+  reads per client. Call `invalidateSecretNames(venue)` after a mutation so
+  mounted consumers refresh together. Only names are shared.
+- Use `TableHead` for column headings and `SortableTableHead` for sortable
+  columns. Give expandable rows a native button with `aria-expanded`.
+
 ## Checks
 
 ```bash

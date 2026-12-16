@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { useResolvedVenueContext } from "@/hooks/use-resolved-venue";
 import { useAssetDetails } from "@/hooks/use-asset-details";
 import { MetadataViewer } from "./MetadataViewer";
 import { AssetHeader } from "./AssetHeader";
 import { AssetLoadState } from "./AssetLoadState";
-import { ContentLayout } from "./admin-panel/content-layout";
-import { TopBar } from "./admin-panel/TopBar";
+import { FileKey } from "lucide-react";
+import { venueScope } from "@/lib/venue-scope";
+import { VenuePage } from "@/components/VenuePage";
 
 interface AssetViewerProps {
   assetId: string;
@@ -20,17 +21,24 @@ interface AssetViewerProps {
 }
 
 export function AssetViewer(props: AssetViewerProps) {
-  const { venue, isAuthenticated } = useResolvedVenueContext(props.venueId);
+  const resolution = useResolvedVenueContext(props.venueId);
+  const { isAuthenticated } = resolution;
+  const venue = resolution.status && resolution.status !== "ready" ? undefined : resolution.venue;
   const { asset, loading, error, notFound } = useAssetDetails(venue, props.assetId);
 
+  const reportNotFound = useEffectEvent(() => props.onNotFound?.());
   useEffect(() => {
-    if (notFound) props.onNotFound?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (notFound) reportNotFound();
   }, [notFound]);
 
   return (
-    <ContentLayout>
-      <TopBar venueId={props.venueId} assetOrJobName={asset?.metadata?.name} venueName={venue?.metadata?.name ?? ""} />
+    <VenuePage
+      resolution={resolution}
+      venueId={props.venueId}
+      subject="Assets"
+      icon={FileKey}
+      assetOrJobName={asset?.metadata?.name}
+    >
       <AssetLoadState
         loading={loading}
         error={error}
@@ -40,9 +48,9 @@ export function AssetViewer(props: AssetViewerProps) {
       {asset && (
         <div className="flex flex-col w-full items-center justify-center">
           <AssetHeader asset={asset} />
-          <MetadataViewer asset={asset} venue={venue} isAuthenticated={isAuthenticated} />
+          <MetadataViewer key={venueScope(venue)} asset={asset} venue={venue} isAuthenticated={isAuthenticated} />
         </div>
       )}
-    </ContentLayout>
+    </VenuePage>
   );
 }

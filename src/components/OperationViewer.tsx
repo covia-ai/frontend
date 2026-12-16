@@ -5,8 +5,9 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { AssetHeader } from "@/components/AssetHeader";
 import { AssetLoadState } from "@/components/AssetLoadState";
-import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { TopBar } from "@/components/admin-panel/TopBar";
+import { Workflow } from "lucide-react";
+import { venueScope } from "@/lib/venue-scope";
+import { VenuePage } from "@/components/VenuePage";
 import { MetadataViewer } from "@/components/MetadataViewer";
 import { OperationCodeSnippets } from "@/components/OperationCodeSnippets";
 import { OperationInputForm } from "@/components/OperationInputForm";
@@ -65,7 +66,9 @@ export function OperationViewer({
   venueId,
   onNotFound,
 }: OperationViewerProps) {
-  const { venue, isAuthenticated } = useResolvedVenueContext(venueId);
+  const resolution = useResolvedVenueContext(venueId);
+  const { isAuthenticated } = resolution;
+  const venue = resolution.status && resolution.status !== "ready" ? undefined : resolution.venue;
   const { asset, errorMessage: loadError, notFound, loading: assetLoading } = useOperationAsset(
     venue,
     assetId,
@@ -94,7 +97,7 @@ export function OperationViewer({
   // operation's form — a run that completes after the switch stays filed under
   // the operation that started it. `inputController` is already keyed on the
   // asset.
-  const runKey = `${venue?.venueId ?? ""}/${assetId}`;
+  const runKey = `${venueScope(venue)}/${assetId}`;
   const [storedRun, setStoredRun] = useState<RunState & { key: string }>({ key: runKey, ...IDLE_RUN });
   const run = storedRun.key === runKey ? storedRun : IDLE_RUN;
   const updateRun = (patch: Partial<RunState>) =>
@@ -142,12 +145,13 @@ export function OperationViewer({
   };
 
   return (
-    <ContentLayout>
-      <TopBar
-        venueId={venueId}
-        assetOrJobName={asset?.metadata?.name}
-        venueName={venue?.metadata.name}
-      />
+    <VenuePage
+      resolution={resolution}
+      venueId={venueId}
+      subject="Operations"
+      icon={Workflow}
+      assetOrJobName={asset?.metadata?.name}
+    >
       <div className="flex flex-col w-full items-center justify-center">
         <AssetLoadState
           loading={assetLoading}
@@ -242,7 +246,7 @@ export function OperationViewer({
         )}
         {asset && !asset.metadata?.operation && (
           <>
-            <MetadataViewer asset={asset} venue={venue} isAuthenticated={isAuthenticated} />
+            <MetadataViewer key={venueScope(venue)} asset={asset} venue={venue} isAuthenticated={isAuthenticated} />
             <div className="text-center p-4">
               <p className="text-destructive">
                 This asset is not an operation and cannot be executed.
@@ -251,6 +255,6 @@ export function OperationViewer({
           </>
         )}
       </div>
-    </ContentLayout>
+    </VenuePage>
   );
 }

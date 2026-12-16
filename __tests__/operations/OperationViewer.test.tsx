@@ -15,8 +15,11 @@ const mockVenue: any = {
   mcp: { listAllTools: (...args: any[]) => mockListAllTools(...args) },
 };
 
+let mockReachable = true;
 jest.mock('@/hooks/use-resolved-venue', () => ({
-  useResolvedVenueContext: () => ({ venue: mockVenue, isAuthenticated: true }),
+  useResolvedVenueContext: () => mockReachable
+    ? { venue: mockVenue, status: 'ready', isAuthenticated: true }
+    : { status: 'unreachable', error: 'Venue offline' },
 }));
 
 const mockUseOperationAsset = jest.fn();
@@ -78,6 +81,7 @@ function assetFor(id: string) {
 }
 
 beforeEach(() => {
+  mockReachable = true;
   jest.clearAllMocks();
   mockUseOperationAsset.mockImplementation((_venue: any, assetId: string) => ({
     asset: assetFor(assetId),
@@ -89,6 +93,15 @@ beforeEach(() => {
 });
 
 describe('OperationViewer MCP exposure (#361)', () => {
+  it("shows the resolution failure instead of waiting for an operation", async () => {
+    mockReachable = false;
+    render(<OperationViewer assetId="v/ops/http/get" venueId="venue-1" />);
+    await userEvent.click(screen.getByTestId("error-detail-toggle"));
+    expect(screen.getByText(/Venue offline/)).toBeInTheDocument();
+    expect(screen.queryByTestId("asset-load-spinner")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run operation" })).not.toBeInTheDocument();
+  });
+
   it("links to the venue's MCP tools when a tool serves this operation", async () => {
     mockListAllTools.mockResolvedValue([
       { name: 'http_get', inputSchema: {}, _meta: { 'ai.covia/operation': 'v/ops/http/get' } },

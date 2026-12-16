@@ -61,6 +61,20 @@ describe("AdaptersList", () => {
     expect(screen.getByText("langchain").closest("span")?.querySelector("svg")).toBeTruthy();
   });
 
+  it("exposes the sort order and supports keyboard expansion", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<AdaptersList venueId="did:web:venue.example" />);
+    const heading = await screen.findByRole("columnheader", { name: "Adapter" });
+    expect(heading).toHaveAttribute("aria-sort", "ascending");
+    await user.click(screen.getByRole("button", { name: "Adapter" }));
+    expect(heading).toHaveAttribute("aria-sort", "descending");
+    const toggle = screen.getByRole("button", { name: /langchain/i });
+    toggle.focus();
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("v/ops/langchain/chat")).toBeInTheDocument();
+  });
+
   it("filters by name/description", async () => {
     const user = userEvent.setup();
     render(<AdaptersList venueId="did:web:venue.example" />);

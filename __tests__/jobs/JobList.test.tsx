@@ -20,7 +20,7 @@ const record = (rank: number) => ({
   updated: 1783671875999 + rank,
 });
 
-const mockVenue: any = {
+let mockVenue: any = {
   venueId: 'venue-1',
   metadata: { name: 'Test Venue' },
   workspace: {
@@ -85,6 +85,35 @@ describe('JobList windowed fetching', () => {
     // a plain page load fetches exactly one count probe and one page slice.
     expect(mockVenue.workspace.slice).not.toHaveBeenCalledWith('j', TOTAL - 100, 100);
     expect(mockVenue.workspace.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides previous jobs while a second account on the same venue loads", async () => {
+    const { rerender } = render(<JobList />);
+    await screen.findAllByText("job-997");
+    const previous = mockVenue;
+    try {
+      mockVenue = { ...previous, workspace: { list: jest.fn(() => new Promise(() => {})) } };
+      rerender(<JobList />);
+      expect(screen.queryAllByText("job-997")).toHaveLength(0);
+      expect(mockVenue.workspace.list).toHaveBeenCalledTimes(1);
+    } finally {
+      mockVenue = previous;
+    }
+  });
+
+  it("can grow a filtered result more than once without fetching another window", async () => {
+    window.history.replaceState({}, "", "/jobs?status=COMPLETE");
+    try {
+      const user = userEvent.setup({ delay: null });
+      render(<JobList />);
+      const older = await screen.findByRole("button", { name: /load older jobs/i });
+      await user.click(older);
+      await user.click(older);
+      expect(screen.getAllByText("job-968").length).toBeGreaterThan(0);
+      expect(mockVenue.workspace.slice.mock.calls.filter(([, , size]: [string, number, number]) => size === 100)).toHaveLength(1);
+    } finally {
+      window.history.replaceState({}, "", "/");
+    }
   });
 
   it('grows the window (infinite scroll) when "Load older jobs" is used', async () => {
