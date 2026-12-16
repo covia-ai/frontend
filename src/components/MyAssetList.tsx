@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { readAssetPages } from "@/lib/asset-catalog";
 import { DataAsset, type Venue } from "@covia/covia-sdk";
 import { Spinner } from "@/components/ui/shadcn-io/spinner";
 import { AssetCard } from "./AssetCard";
@@ -13,35 +13,17 @@ import { Input } from "./ui/input";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { VenueResolutionState } from "@/components/VenueResolutionState";
 
-export function MyAssetList() {
-  // The a/ namespace is small (a user's own artifacts, not a venue catalog),
-  // so one page-free fetch (server-capped at 1000) plus the shared client-side
-  // search/pagination in useAssetCatalog keeps this consistent with AssetList
-  // without a second server-pagination code path. expand: 'metadata' brings
-  // each asset's metadata in the same GET (covia#796), so a card shows the
-  // asset's real kind (a content artifact, not a reference) and keywords
-  // without reading each one. A venue before 0.13 ignores it and sends the
-  // summary only (name/description/type), which is all such a card can show.
-  //
-  // Each asset is the caller's, at `<user DID>/a/<hash>`, which the venue
-  // returns as `ref`. That is the asset's id here, as AssetList's are DID URLs:
-  // a bare hash would be opened under the venue's DID, where the caller's
-  // asset isn't.
-  const fetchMine = useCallback(
-    (venue: Venue) =>
-      venue.assets.listMine({ expand: "metadata" }).then((result) =>
-        result.items.map(
-          (item) =>
-            new DataAsset(
-              item.ref ?? item.id,
-              venue,
-              item.metadata ?? { name: item.name, description: item.description, type: item.type },
-            ),
-        ),
-      ),
-    [],
-  );
+async function fetchMine(venue: Venue) {
+  const items = await readAssetPages((options) => venue.assets.listMine(options));
+  return items.map((item) => new DataAsset(
+    // A bare hash resolves under the venue DID, not the owner's DID.
+    item.ref ?? item.id,
+    venue,
+    item.metadata ?? { name: item.name, description: item.description, type: item.type },
+  ));
+}
 
+export function MyAssetList() {
   const {
     assets,
     isLoading,

@@ -1,3 +1,4 @@
+import { listCatalogAssets } from "@/lib/asset-catalog";
 import { assetHash, didUrl, Namespace, Operation, Venue } from "@covia/covia-sdk";
 import { normalizeCoviaId } from "@/lib/covia-ids";
 
@@ -170,7 +171,7 @@ export async function buildOperationAdapterIndex(
   const [ops, assets] = await Promise.all([
     listCatalogOperations(venue, options).catch(() => [] as CatalogOp[]),
     // Only operation assets carry an adapter, so the venue can drop the rest.
-    venue.listAssets({ expand: "metadata", kind: "operation" }).catch(() => null),
+    listCatalogAssets(venue, "operation").catch(() => null),
   ]);
 
   const byPath = new Map<string, string>();
@@ -180,7 +181,7 @@ export async function buildOperationAdapterIndex(
   }
 
   const byHash = new Map<string, string>();
-  for (const item of assets?.items ?? []) {
+  for (const item of assets ?? []) {
     const adapter = item.metadata?.operation?.adapter;
     if (typeof adapter !== "string" || !adapter) continue;
     const hash = normalisedAssetHash(item.id);

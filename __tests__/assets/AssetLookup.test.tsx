@@ -51,7 +51,18 @@ describe('AssetLookup', () => {
 
     await waitFor(() => expect(screen.getAllByTestId('asset-lookup-item')).toHaveLength(2));
     expect(mockVenue.listAssets).toHaveBeenCalledTimes(1);
-    expect(mockVenue.listAssets).toHaveBeenCalledWith({ expand: 'metadata' });
+    expect(mockVenue.listAssets).toHaveBeenCalledWith({ expand: 'metadata', offset: 0, limit: 1000 });
+    expect(mockVenue.getAsset).not.toHaveBeenCalled();
+  });
+
+  it('includes assets beyond the first page without hydrating them individually', async () => {
+    mockVenue.listAssets
+      .mockResolvedValueOnce({ items: [{ id: 'a1', metadata: { name: 'First' } }], total: 2 })
+      .mockResolvedValueOnce({ items: [{ id: 'a2', metadata: { name: 'Second' } }], total: 2 });
+    render(<AssetLookup sendAssetIdBackToForm={jest.fn()} />);
+    await userEvent.click(screen.getByRole('button'));
+    expect(await screen.findByText('Second')).toBeInTheDocument();
+    expect(mockVenue.listAssets).toHaveBeenLastCalledWith({ expand: 'metadata', offset: 1, limit: 1000 });
     expect(mockVenue.getAsset).not.toHaveBeenCalled();
   });
 

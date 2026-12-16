@@ -82,7 +82,7 @@ describe('MyAssetList', () => {
     render(<MyAssetList />);
 
     expect(await screen.findByTestId('asset-card')).toHaveAttribute('data-content-type', 'text/plain');
-    expect(mockVenue.assets.listMine).toHaveBeenCalledWith({ expand: 'metadata' });
+    expect(mockVenue.assets.listMine).toHaveBeenCalledWith({ expand: 'metadata', offset: 0, limit: 1000 });
   });
 
   it('shows an empty state when the caller owns nothing', async () => {

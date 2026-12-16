@@ -48,7 +48,7 @@ describe("buildOperationAdapterIndex", () => {
     expect(index.byPath.get("v/test/ops/echo")).toBe("test:echo");
 
     // Neither read invokes an operation (would persist a job).
-    expect(venue.listAssets).toHaveBeenCalledWith({ expand: "metadata", kind: "operation" });
+    expect(venue.listAssets).toHaveBeenCalledWith({ expand: "metadata", kind: "operation", offset: 0, limit: 1000 });
   });
 
   it("survives one read failing without losing the other", async () => {

@@ -1,11 +1,12 @@
 import type { Venue } from "@covia/covia-sdk";
-import { getAssetKind } from "@/lib/asset-kind";
+import { listCatalogAssets } from "@/lib/asset-catalog";
+import { isCatalogArtifact } from "@/lib/asset-kind";
 import { listCatalogOperations } from "@/lib/operations-catalog";
 import { sliceJobWindow, jobRecordsFromSlice } from "@/lib/job-history";
 import { listAllSkills } from "@/lib/skills";
 import { listHitlRequests } from "@/lib/hitl";
 import type { VenueDescriptor } from "@/hooks/use-venues";
-import { agentChatPath } from "@/lib/routes";
+import { agentChatPath, agentPath, jobPath, venueScopedHref } from "@/lib/routes";
 
 export type PaletteItemKind =
   | "asset"
@@ -39,24 +40,15 @@ export type PaletteItem = {
 // on the dedicated /jobs page; the palette only needs "jump to a recent one".
 const RECENT_JOBS_WINDOW = 30;
 
-function venueHref(venueId: string, rest: string): string {
-  return `/venues/${encodeURIComponent(venueId)}/${rest}`;
-}
-
 async function fetchAssetItems(
   venue: Venue,
   descriptor: VenueDescriptor,
 ): Promise<PaletteItem[]> {
   // kind: 'data' leaves operations on the venue; the filter below still drops
   // agent templates and skills, and covers venues that ignore `kind`.
-  const assetList = await venue.listAssets({ expand: "metadata", kind: "data" });
+  const items = await listCatalogAssets(venue, "data");
   const venueName = descriptor.metadata.name ?? descriptor.venueId;
-  return assetList.items
-    .filter((entry) => {
-      if (entry.metadata?.name == undefined) return false;
-      const kind = getAssetKind(entry.metadata);
-      return kind !== "operation" && kind !== "agent-template" && kind !== "skill";
-    })
+  return items.filter(isCatalogArtifact)
     .map((entry) => ({
       kind: "asset" as const,
       id: entry.id,
@@ -64,7 +56,7 @@ async function fetchAssetItems(
       subtitle: entry.metadata.description as string | undefined,
       venueId: descriptor.venueId,
       venueName,
-      href: venueHref(descriptor.venueId, `assets/${encodeURIComponent(entry.id)}`),
+      href: venueScopedHref(descriptor.venueId, "assets", entry.id),
       requiresVenueSwitch: false,
     }));
 }
@@ -83,7 +75,7 @@ async function fetchOperationItems(
     subtitle: op.metadata?.description as string | undefined,
     venueId: descriptor.venueId,
     venueName,
-    href: venueHref(descriptor.venueId, `operations/${op.path}`),
+    href: venueScopedHref(descriptor.venueId, "operations", op.path),
     requiresVenueSwitch: false,
   }));
 }
@@ -105,7 +97,7 @@ async function fetchSkillItems(
     venueId: descriptor.venueId,
     venueName,
     href: "/agents/skills",
-    requiresVenueSwitch: false,
+    requiresVenueSwitch: true,
   }));
 }
 
@@ -127,7 +119,7 @@ async function fetchJobItems(
     subtitle: job.status as string | undefined,
     venueId: descriptor.venueId,
     venueName,
-    href: venueHref(descriptor.venueId, `jobs/${job.id}`),
+    href: jobPath(descriptor.venueId, job.id as string),
     requiresVenueSwitch: false,
   }));
 }
@@ -160,7 +152,7 @@ async function fetchAgentItems(
   const venueName = descriptor.metadata.name ?? descriptor.venueId;
   return agents.map((agent) => {
     const chatHref = agentChatPath(agent.agentId);
-    const viewHref = `/agents/agent/${encodeURIComponent(agent.agentId)}`;
+    const viewHref = agentPath(agent.agentId);
     return {
       kind: "agent" as const,
       id: agent.agentId,

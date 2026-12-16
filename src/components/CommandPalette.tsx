@@ -23,7 +23,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { useVenues } from "@/hooks/use-venues";
 import { useAuthStore, useIsAuthenticated } from "@/hooks/use-auth";
-import { useCommandPalette, type PaletteRecentItem } from "@/hooks/use-command-palette";
+import { paletteAccount, useCommandPalette, type PaletteRecentItem } from "@/hooks/use-command-palette";
 import { useCommandPaletteData } from "@/hooks/use-command-palette-data";
 import { buildNavActions, buildSwitchVenueActions } from "@/lib/command-palette-actions";
 import type { PaletteItem, PaletteItemKind, PaletteQuickAction } from "@/lib/command-palette";
@@ -81,6 +81,10 @@ export function CommandPalette() {
     return (venueId: string) => byId.get(venueId) ?? venueId;
   }, [venues]);
 
+  function accountFor(venueId: string) {
+    return paletteAccount(authMap[venueId]);
+  }
+
   function close() {
     setOpen(false);
   }
@@ -92,13 +96,14 @@ export function CommandPalette() {
 
   function handleSelectItem(item: PaletteItem) {
     if (item.requiresVenueSwitch) selectVenue(item.venueId);
-    pushRecent(toRecent(item));
+    pushRecent(toRecent(item, accountFor(item.venueId)));
     goTo(item.href);
   }
 
   function handleQuickAction(item: PaletteItem, action: PaletteQuickAction) {
     if (action.requiresVenueSwitch) selectVenue(item.venueId);
     pushRecent({
+      account: accountFor(item.venueId),
       kind: item.kind,
       id: `${item.id}:${action.id}`,
       title: action.label,
@@ -132,7 +137,9 @@ export function CommandPalette() {
         items={items}
         refreshing={refreshing}
         unreachableVenueIds={unreachableVenueIds}
-        recentItems={recentItems}
+        recentItems={recentItems.filter((item) =>
+          item.account === accountFor(item.venueId) && venues.some((v) => v.venueId === item.venueId)
+        )}
         navActions={navActions}
         switchVenueActions={switchVenueActions}
         isAuthenticated={isAuthenticated}
@@ -296,8 +303,9 @@ function CommandPaletteBody({
   );
 }
 
-function toRecent(item: PaletteItem): PaletteRecentItem {
+function toRecent(item: PaletteItem, account: string | null): PaletteRecentItem {
   return {
+    account,
     kind: item.kind,
     id: item.id,
     title: item.title,
