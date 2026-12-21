@@ -5,7 +5,7 @@ import "@testing-library/jest-dom";
 
 jest.mock("@/lib/notify", () => require("@test/notify").notifyMock);
 
-const mockVenue: any = {
+let mockVenue: any = {
   baseUrl: "https://venue.example",
   metadata: { name: "Test Venue" },
   dlfs: {
@@ -107,6 +107,20 @@ describe("FilesExplorer", () => {
     await waitFor(() => expect(mockVenue.dlfs.getContent).toHaveBeenCalledWith("vault", "data.json"));
     const textarea = await screen.findByDisplayValue(/"a": 1/);
     expect(textarea).toBeInTheDocument();
+  });
+
+  it("does not request the previous account's file when both have the same drive", async () => {
+    mockVenue.dlfs.listDrives.mockResolvedValue({ drives: ["vault"] });
+    mockVenue.dlfs.list.mockResolvedValue({ entries: [{ name: "note.txt", type: "file" }] });
+    mockVenue.dlfs.getContent.mockResolvedValue(streamOf("private draft"));
+    const { rerender } = render(<FilesExplorer />);
+    await userEvent.click(await screen.findByText("note.txt"));
+    await screen.findByDisplayValue("private draft");
+    mockVenue = { ...mockVenue, dlfs: { ...mockVenue.dlfs, getContent: jest.fn() } };
+    rerender(<FilesExplorer />);
+    expect(screen.queryByDisplayValue("private draft")).not.toBeInTheDocument();
+    await screen.findByText("note.txt");
+    expect(mockVenue.dlfs.getContent).not.toHaveBeenCalled();
   });
 
   it("renders an image preview from a blob URL", async () => {

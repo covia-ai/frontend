@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DLFSEntry, Venue } from "@covia/covia-sdk";
-import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
 import { useLatestQuery } from "@/hooks/use-latest-query";
 
 // Read-first MVP (#253): own drives by bare name only, no drive/file
@@ -19,8 +18,9 @@ export function normalizeFilesPath(path?: string): string {
 /** A selected file, remembered with the listing it was picked from. */
 type Selection = { drive: string; path: string; entry: DLFSEntry };
 
-export function useFilesExplorer(initialDrive?: string, initialPath?: string) {
-  const venue = useAuthenticatedVenue();
+// Files is keyed by the authenticated client, so navigation, selection and
+// cached listings have exactly the same lifetime.
+export function useFilesExplorer(venue: Venue | null, initialDrive?: string, initialPath?: string) {
   const {
     data: drives,
     loading: drivesLoading,
@@ -40,24 +40,8 @@ export function useFilesExplorer(initialDrive?: string, initialPath?: string) {
   const [path, setPath] = useState(normalizeFilesPath(initialPath));
   const [selection, setSelection] = useState<Selection | null>(null);
 
-  // One listing cache per Venue instance, so a reply that arrives after a
-  // venue switch is filed under the venue it came from and never shown for
-  // another.
-  const listingCaches = useRef(new WeakMap<Venue, Map<string, DLFSEntry[]>>());
-  const cacheFor = (target: Venue) => {
-    let cache = listingCaches.current.get(target);
-    if (!cache) {
-      cache = new Map();
-      listingCaches.current.set(target, cache);
-    }
-    return cache;
-  };
+  const listings = useRef(new Map<string, DLFSEntry[]>());
 
-  // The drive the user picked, if this venue has it; else the requested drive,
-  // if it exists; else the first — and only once the drive list has actually
-  // loaded, never guessing ahead of the real list. Checking the pick against
-  // the list is what keeps a pick made on one venue from being listed on
-  // another that lacks it.
   const drive =
     drives.length === 0
       ? null
@@ -86,7 +70,7 @@ export function useFilesExplorer(initialDrive?: string, initialPath?: string) {
   const loadListing = useCallback(
     async (d: string, p: string, force = false) => {
       if (!venue) return;
-      const cache = cacheFor(venue);
+      const cache = listings.current;
       const cacheKey = `${d}:${p}`;
       if (!force) {
         const cached = cache.get(cacheKey);

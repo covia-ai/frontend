@@ -1,12 +1,13 @@
 "use client";
 
 import { Building2, Check, ChevronDown, EllipsisVertical }from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTrigger }from "./ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger }from "./ui/dialog";
 import { useMemo, useState } from "react";
 import { Venue, getAssetIdFromVenueId } from "@covia/covia-sdk";
 import type { AssetListItem } from "@covia/covia-sdk";
 import { getVenueFor, useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
 import { useAuthStore } from "@/hooks/use-auth";
+import { listCatalogAssets } from "@/lib/asset-catalog";
 import { useVenueRead } from "@/hooks/use-venue-read";
 import { ScrollArea } from "./ui/scroll-area";
 import { DialogClose } from "@radix-ui/react-dialog";
@@ -26,22 +27,22 @@ const NO_ASSETS: AssetListItem[] = [];
 export const AssetLookup = ({sendAssetIdBackToForm}: {sendAssetIdBackToForm: (id: string) => void}) => {
 
   const venue = useAuthenticatedVenue();
-  const getAuthForVenue = useAuthStore((state) => state.getAuthForVenue);
-
-  const [assetId, setAssetId] =  useState("");
+  const [selection, setSelection] = useState<{ venue: Venue; id: string } | null>(null);
   const [filterValue, setFilterValue] =  useState("");
   // A venue picked in the dialog is remembered against the signed-in venue it
   // was picked instead of, so a change of the signed-in venue falls back to
   // the new one rather than keeping a stale choice.
-  const [pick, setPick] = useState<{ insteadOf: Venue | null; venue: Venue } | null>(null);
-  const selectedVenue = pick && pick.insteadOf === venue ? pick.venue : venue;
+  const [pick, setPick] = useState<{ insteadOf: Venue | null; id: string } | null>(null);
   const [open, setOpen] = useState(false);
   const { venues } = useVenues();
+  const descriptor = pick && pick.insteadOf === venue ? venues.find((v) => v.venueId === pick.id) : null;
+  const auth = useAuthStore((state) => descriptor ? state.authMap[descriptor.venueId] ?? null : null);
+  const selectedVenue = descriptor ? getVenueFor(descriptor, auth) : venue;
 
   // Fetch only while the dialog is actually open — this component is mounted
   // inside forms, and previously hydrated the venue's entire asset store on
   // mount even if the picker was never used. expand: 'metadata' inlines every
-  // item's metadata into the one listing call, so there's no per-id pass. A
+  // item's metadata into each listing page, so there's no per-id pass. A
   // listing that fails leaves the picker empty; the form around it is unaffected.
   const { data: assetsMetadata } = useVenueRead<AssetListItem[]>({
     venue: selectedVenue,
@@ -49,13 +50,11 @@ export const AssetLookup = ({sendAssetIdBackToForm}: {sendAssetIdBackToForm: (id
     initial: NO_ASSETS,
     failureTitle: "Unable to list assets",
     notify: false,
-    load: async (target) => (await target.listAssets({ expand: "metadata" })).items,
+    load: listCatalogAssets,
   });
 
-  const setSelectedAsset = (assetId:string) => {
-    setAssetId(assetId)
-
-  }
+  const assetId = selection && selection.venue === selectedVenue && assetsMetadata.some((a) => a.id === selection.id)
+    ? selection.id : undefined;
   const filteredAsset = useMemo(() => {
     if (filterValue.length === 0) return assetsMetadata;
     const needle = filterValue.toLowerCase();
@@ -65,17 +64,18 @@ export const AssetLookup = ({sendAssetIdBackToForm}: {sendAssetIdBackToForm: (id
   }, [assetsMetadata, filterValue]);
 
   const handleVenueSelect = (descriptor: VenueDescriptor) => {
-    setPick({ insteadOf: venue, venue: getVenueFor(descriptor, getAuthForVenue(descriptor.venueId)) });
+    setSelection(null);
+    setPick({ insteadOf: venue, id: descriptor.venueId });
   };
   return (
      <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger>
+      <DialogTrigger aria-label="Choose an asset">
 
       <EllipsisVertical className=" bg-muted text-muted-foreground rounded-md shadow-md p-1 h-8 "/>
       </DialogTrigger>
       <DialogContent className="h-11/12 w-11/12 space-y-0 bg-card text-card-foreground">
 
-          <DialogHeader>Choose an asset</DialogHeader>
+          <DialogHeader><DialogTitle>Choose an asset</DialogTitle></DialogHeader>
           <div className="flex flex-row w-full space-x-2">
             <Input
                         placeholder="Type keyword to search..."
@@ -112,35 +112,31 @@ export const AssetLookup = ({sendAssetIdBackToForm}: {sendAssetIdBackToForm: (id
             </DropdownMenu>
             </div>
             <ScrollArea className="h-96 w-112 border border-muted rounded-md p-2">
-
-
-                  {
-                    filteredAsset && filteredAsset.map((asset: AssetListItem) =>
-
-
-                        asset.id != assetId ?
-                        ( <div  onClick={() => setSelectedAsset(asset.id)} data-testid="asset-lookup-item"
-                        className="flex flex-col items-start justify-center  text-xs text-left  hover:bg-muted rounded-md my-4"  key={asset.id}>
-                          <span className="px-2 rounded-sm text-[1rem] font-medium">{asset.metadata.name || "Unamed asset"}</span>
-                          <span className="px-2 rounded-sm text-xs text-card-foreground my-1">{asset.id.substring(0,50)+".."}</span>
-                        </div>)
-                        :
-                        (
-                        <div  onClick={() => setSelectedAsset("")} data-testid="asset-lookup-item"
-                        className="flex flex-col items-start justify-center  text-xs text-left bg-secondary-vlight  rounded-md my-4"  key={asset.id}>
-                          <span className="px-2 rounded-sm text-[1rem] font-medium">{asset.metadata.name || "Unamed asset"}</span>
-                          <span className="px-2 rounded-sm text-xs text-card-foreground my-1">{asset.id.substring(0,50)+".."}</span>
-                       </div>
-                        )
-                      )
-
-
-
-                  }
+              {filteredAsset.map((asset) => (
+                <button
+                  type="button"
+                  key={asset.id}
+                  data-testid="asset-lookup-item"
+                  aria-pressed={asset.id === assetId}
+                  className="my-4 flex w-full flex-col items-start justify-center rounded-md text-left text-xs hover:bg-muted aria-pressed:bg-secondary-vlight"
+                  onClick={() => setSelection(selectedVenue && asset.id !== assetId
+                    ? { venue: selectedVenue, id: asset.id } : null)}
+                >
+                  <span className="px-2 rounded-sm text-[1rem] font-medium">{asset.metadata.name || "Unnamed asset"}</span>
+                  <span className="px-2 rounded-sm text-xs text-card-foreground my-1">{asset.id.substring(0, 50)}..</span>
+                </button>
+              ))}
             </ScrollArea>
-
-
-             <DialogClose asChild><Button onClick={(_e) => sendAssetIdBackToForm(getAssetIdFromVenueId(assetId!,selectedVenue?.venueId ?? ""))}>Select</Button></DialogClose>
+            <DialogClose asChild>
+              <Button
+                disabled={!assetId || !selectedVenue}
+                onClick={() => {
+                  if (assetId && selectedVenue) sendAssetIdBackToForm(getAssetIdFromVenueId(assetId, selectedVenue.venueId));
+                }}
+              >
+                Select
+              </Button>
+            </DialogClose>
       </DialogContent>
 
      </Dialog>

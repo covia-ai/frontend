@@ -2,6 +2,7 @@ import React from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { NotFoundError } from "@covia/covia-sdk";
+import { venueScope } from "@/lib/venue-scope";
 import { usePendingChats } from "@/hooks/use-pending-chats";
 
 // AgentProfile with the real useAgentExplorer and the real chat surface: only
@@ -197,7 +198,7 @@ describe("AgentProfile runtime controls", () => {
 describe("AgentProfile with a chat in flight", () => {
   it("matches mixed session/job IDs without duplicating the queued message", async () => {
     usePendingChats.getState().startPendingChat({
-      agentId: AGENT.agentId, sessionId: "0XAB12", jobId: "CD34", text: "queued work", turnsAtSend: 0,
+      scope: venueScope(mockVenue), agentId: AGENT.agentId, sessionId: "0XAB12", jobId: "CD34", text: "queued work", turnsAtSend: 0,
     });
     venueWithAgent(AGENT, [sessionEntry("ab12", 1000, [], {
       pending: [{ sessionId: "0xab12", jobId: "0xcd34", message: "queued work" }],
@@ -209,7 +210,7 @@ describe("AgentProfile with a chat in flight", () => {
   });
 
   const pending = (sessionId: string | null, text: string, agentId = AGENT.agentId) =>
-    usePendingChats.getState().startPendingChat({ agentId, sessionId, text, turnsAtSend: 0 });
+    usePendingChats.getState().startPendingChat({ scope: venueScope(mockVenue), agentId, sessionId, text, turnsAtSend: 0 });
 
   it("echoes the in-flight message with a thinking indicator", async () => {
     pending(null, "sent elsewhere");

@@ -6,7 +6,6 @@ import type { Venue } from "@covia/covia-sdk";
 import { Bot, BookOpenCheck, ChevronLeft, Copy, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { TopBar } from "@/components/admin-panel/TopBar";
 import { LazyMarkdownMessage } from "@/components/LazyMarkdownMessage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -124,7 +123,6 @@ export function SkillsLibrary() {
 
   return (
     <ContentLayout>
-      <TopBar />
       <div className="flex flex-wrap items-start justify-between gap-3 py-5">
         <div>
           <h1 className="text-2xl font-semibold">Skills</h1>

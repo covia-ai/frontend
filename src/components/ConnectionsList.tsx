@@ -2,7 +2,9 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
-import { useVenueRead } from "@/hooks/use-venue-read";
+import { useSecretNames, invalidateSecretNames } from "@/hooks/use-secret-names";
+import { venueScope } from "@/lib/venue-scope";
+import type { Venue } from "@covia/covia-sdk";
 import { errorMessage } from "@/lib/errors";
 import { useCurrentAuth, useIsAuthenticated } from "@/hooks/use-auth";
 import { cn, formatRelativeTime } from "@/lib/utils";
@@ -91,14 +93,6 @@ type HealthState =
   | { phase: "checking" }
   | { phase: "ok"; message: string; checkedAt: string }
   | { phase: "attention"; message: string; checkedAt: string };
-
-// Stable empty values, so memoised derivations keyed on them don't re-run.
-const NO_NAMES: string[] = [];
-const NO_HEALTH: Record<string, HealthState> = {};
-
-// What per-venue state is filed under. One derivation for render and handlers
-// alike, so what a handler records is always what render looks up.
-const venueKeyOf = (venue: { venueId?: string } | null | undefined) => venue?.venueId ?? "";
 
 type ConnectionCardProps = {
   service: ConnectionService;
@@ -257,48 +251,21 @@ const ConnectionCard = memo(function ConnectionCard({
 
 export function ConnectionsList() {
   const venue = useAuthenticatedVenue();
+  return <Connections key={venueScope(venue)} venue={venue} />;
+}
+
+function Connections({ venue }: { venue: Venue | null }) {
   const isAuthenticated = useIsAuthenticated();
   const auth = useCurrentAuth();
 
-  // The venue's stored secret names, held with the venue they answer for: a
-  // venue switch never shows the previous venue's connections, and a slow reply
-  // from it can't land on this one.
-  const { data: storedNames, loading, error: loadError, reload } = useVenueRead<string[]>({
-    venue,
+  const { names, loading, error: loadError, reload } = useSecretNames(venue, {
     auth,
     enabled: isAuthenticated,
-    initial: NO_NAMES,
     failureTitle: "Unable to load connections",
-    load: async (target) => {
-      const names = await target.secrets.list();
-      return Array.isArray(names) ? names : [];
-    },
   });
-  // Connects and disconnects made on this page, per venue, applied over the
-  // stored names; the last change to a name wins.
-  const [edits, setEdits] = useState<Record<string, Record<string, boolean>>>({});
-  // On-demand health, per venue then per secret name, so a check still running
-  // when the venue changes lands under the venue it was for.
-  const [healthByVenue, setHealthByVenue] = useState<Record<string, Record<string, HealthState>>>({});
-  const venueKey = venueKeyOf(venue);
-  const connected = useMemo(() => {
-    const names = new Set(storedNames);
-    for (const [name, on] of Object.entries(edits[venueKey] ?? {})) {
-      if (on) names.add(name);
-      else names.delete(name);
-    }
-    return names;
-  }, [storedNames, edits, venueKey]);
-  const health = healthByVenue[venueKey] ?? NO_HEALTH;
-  const markConnected = useCallback((venueId: string, name: string, on: boolean) => {
-    setEdits((prev) => ({ ...prev, [venueId]: { ...prev[venueId], [name]: on } }));
-  }, []);
-  const updateHealth = useCallback(
-    (venueId: string, update: (prev: Record<string, HealthState>) => Record<string, HealthState>) => {
-      setHealthByVenue((prev) => ({ ...prev, [venueId]: update(prev[venueId] ?? NO_HEALTH) }));
-    },
-    [],
-  );
+  const connected = useMemo(() => new Set(names), [names]);
+  const [health, updateHealth] = useState<Record<string, HealthState>>({});
+
   // Category filter chip; null = All. Complements search (search wins).
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
 
@@ -347,12 +314,11 @@ export function ConnectionsList() {
     if (!venue || !active || !allFilled) return;
     const svc = active;
     const svcFields = connectionSecrets(svc);
-    const venueId = venueKeyOf(venue);
     setTest({ phase: "testing" });
     // A fresh save (including a Fix-triggered reconnect) supersedes whatever
     // an earlier health check said — clear it rather than show a stale
     // "Needs attention" next to a token that was just re-verified.
-    updateHealth(venueId, (prev) => {
+    updateHealth((prev) => {
       const { [svc.secretName]: _drop, ...rest } = prev;
       return rest;
     });
@@ -364,7 +330,6 @@ export function ConnectionsList() {
       if (svc.verify) {
         try {
           const message = await runVerify(svc);
-          markConnected(venueId, svc.secretName, true);
           setTest({ phase: "ok", message });
         } catch (verifyErr: any) {
           const msg = String(verifyErr?.message ?? "");
@@ -376,7 +341,6 @@ export function ConnectionsList() {
             svc.auth === "url" &&
             (/bad uri/i.test(msg) || svcFields.some((f) => msg.includes(`{s/${f.name}}`)));
           if (placeholderGap) {
-            markConnected(venueId, svc.secretName, true);
             setTest({
               phase: "ok",
               message: `Saved. ${svc.name} verifies once your venue supports URL secrets (an upcoming release).`,
@@ -388,14 +352,15 @@ export function ConnectionsList() {
         }
       } else {
         // No generic verify (e.g. Jira's per-user host) — store and confirm.
-        markConnected(venueId, svc.secretName, true);
         setTest({ phase: "ok", message: "Saved. Validates on first use." });
       }
     } catch (err: unknown) {
       notifyError(`Unable to connect ${svc.name}`, err, venue?.baseUrl);
       setTest({ phase: "idle" });
+    } finally {
+      invalidateSecretNames(venue);
     }
-  }, [venue, active, allFilled, values, runVerify, markConnected, updateHealth]);
+  }, [venue, active, allFilled, values, runVerify]);
 
   const finishOk = () => {
     if (active && test.phase === "ok") {
@@ -412,9 +377,8 @@ export function ConnectionsList() {
   const checkHealth = useCallback(
     async (service: ConnectionService) => {
       if (!venue) return;
-      const venueId = venueKeyOf(venue);
       const record = (state: HealthState) =>
-        updateHealth(venueId, (prev) => ({ ...prev, [service.secretName]: state }));
+        updateHealth((prev) => ({ ...prev, [service.secretName]: state }));
       record({ phase: "checking" });
       const checkedAt = new Date().toISOString();
       try {
@@ -424,18 +388,16 @@ export function ConnectionsList() {
         record({ phase: "attention", message: errorMessage(err), checkedAt });
       }
     },
-    [venue, runVerify, updateHealth],
+    [venue, runVerify],
   );
 
   const disconnect = useCallback(
     (service: ConnectionService) => {
       if (!venue) return;
-      const venueId = venueKeyOf(venue);
       // Remove every value the connection stored, not just the primary.
       Promise.all(connectionSecrets(service).map((f) => venue.secrets.delete(f.name)))
         .then(() => {
-          markConnected(venueId, service.secretName, false);
-          updateHealth(venueId, (prev) => {
+          updateHealth((prev) => {
             const { [service.secretName]: _drop, ...rest } = prev;
             return rest;
           });
@@ -443,9 +405,10 @@ export function ConnectionsList() {
         })
         .catch((err: unknown) =>
           notifyError(`Unable to disconnect ${service.name}`, err, venue?.baseUrl),
-        );
+        )
+        .finally(() => invalidateSecretNames(venue));
     },
-    [venue, markConnected, updateHealth],
+    [venue],
   );
 
   // Derivations memoised so a search keystroke or health update doesn't rescan

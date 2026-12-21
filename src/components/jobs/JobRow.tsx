@@ -119,7 +119,12 @@ function JobRowInner({ job, venue, live, adapter, maxMs, variant, onOpen, onChan
       role="button"
       tabIndex={0}
       onClick={openJob}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openJob(); } }}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          openJob();
+        }
+      }}
       className={cn("flex w-full cursor-pointer items-start gap-3 p-3 text-left transition-colors hover:bg-muted/50", rowTint)}
     >
       <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", opClass)}>

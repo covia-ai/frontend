@@ -1,14 +1,11 @@
-"use client";
-
-import { use } from "react";
-import { PublicJobViewer } from "@/components/PublicJobViewer";
+import { JobPage } from "@/components/jobs/JobPage";
 import { routeParam } from "@/lib/route-params";
 
 interface Props {
   params: Promise<{ id: string }>;
 }
 
-export default function JobPage({ params }: Props) {
-  const { id } = use(params);
-  return <PublicJobViewer jobId={routeParam(id)} />;
+export default async function Page({ params }: Props) {
+  const { id } = await params;
+  return <JobPage jobId={routeParam(id)} />;
 }

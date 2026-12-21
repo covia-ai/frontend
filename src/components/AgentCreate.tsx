@@ -21,7 +21,6 @@ import { ConnectAgentDialog } from "@/components/ConnectAgentDialog";
 import { AgentTemplates } from "@/components/AgentTemplates";
 import { PageHeading } from "@/components/PageHeading";
 import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { TopBar } from "@/components/admin-panel/TopBar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -124,7 +123,6 @@ export function AgentCreate() {
   if (access.state === "checking") {
     return (
       <ContentLayout>
-        <TopBar />
         <div className="flex min-h-80 items-center justify-center gap-2 text-muted-foreground" role="status">
           <Loader2 className="animate-spin text-primary" size={24} />
           Checking venue account…
@@ -136,7 +134,6 @@ export function AgentCreate() {
   if (access.state === "rejected") {
     return (
       <ContentLayout>
-        <TopBar />
         <div
           className="mx-auto mt-16 flex max-w-2xl flex-col items-center gap-4 rounded-lg border border-destructive/40 bg-destructive/5 p-8 text-center"
           data-testid="agent-auth-rejected"
@@ -166,7 +163,6 @@ export function AgentCreate() {
 
   return (
     <ContentLayout>
-      <TopBar />
       <div className="mx-auto w-full max-w-6xl pb-14">
         <div className="px-4 pt-6 text-center sm:px-10">
           <PageHeading text="Create an" highlight="agent" />

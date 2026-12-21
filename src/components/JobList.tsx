@@ -1,10 +1,15 @@
-import { ContentLayout } from "@/components/admin-panel/content-layout";
+"use client";
 
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import { SortableTableHead } from "@/components/SortableTableHead";
+import { VenuePage } from "@/components/VenuePage";
+
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from "react";
-import { useResolvedVenueContext } from "@/hooks/use-resolved-venue";
+import { venueScope } from "@/lib/venue-scope";
+import { jobPath } from "@/lib/routes";
+import { useResolvedVenueContext, type ResolvedVenueContext } from "@/hooks/use-resolved-venue";
 import { useActiveJobsLive } from "@/hooks/use-active-jobs-live";
-import { isJobFinished, type JobMetadata, RunStatus } from "@covia/covia-sdk";
+import { isJobFinished, type JobMetadata, type Venue, RunStatus } from "@covia/covia-sdk";
 import { formatDurationMs } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScheduledList } from "@/components/ScheduledList";
@@ -17,16 +22,11 @@ import { JobDetailDrawer } from "@/components/jobs/JobDetailDrawer";
 import { TONE_STYLES } from "@/lib/status";
 import { jobDurationMs, percentile } from "@/lib/job-visuals";
 import { useOperationAdapters } from "@/hooks/use-operation-adapters";
-import { Activity, AlertTriangle, ArrowUpDown, ArrowUp, ArrowDown, CheckCircle2, Gauge, Layers } from "lucide-react";
-import { TopBar } from "./admin-panel/TopBar";
+import { Activity, AlertTriangle, CheckCircle2, Gauge, Layers } from "lucide-react";
 import { Spinner } from "@/components/ui/shadcn-io/spinner";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { useLatestQuery } from "@/hooks/use-latest-query";
-import { revalidateVenueOnFailure } from "@/hooks/use-authenticated-venue";
-import { VenueResolutionState } from "@/components/VenueResolutionState";
+import { FILTER_WINDOW, useJobHistory } from "@/hooks/use-job-history";
 import {
-  jobRecordsFromSlice,
-  sliceJobWindow,
   jobTrendFromRecords,
   isJobLive,
   countsTowardSuccessRate,
@@ -44,12 +44,6 @@ const DATE_OPTIONS = [
 ];
 
 const ITEMS_PER_PAGE = 10;
-const FILTER_WINDOW = 100;
-// Headline stats summarise the most recent STATS_WINDOW jobs (venue-wide, not
-// the current page) so the success rate and latency are stable and honest as
-// you paginate. A bounded window keeps it one cheap job-free slice.
-const STATS_WINDOW = 50;
-const EMPTY_JOB_QUERY = { records: [] as JobMetadata[], totalCount: 0 };
 
 // The tab a deep link asks for — SchedulePickerDialog's "Schedule created"
 // toast points at /jobs?tab=scheduled (#230). Read from the URL through
@@ -73,10 +67,33 @@ interface JobListProps {
 }
 
 export function JobList({ venueId }: JobListProps = {}) {
+  const resolution = useResolvedVenueContext(venueId);
+  const { venue } = resolution;
   const requestedTab = useSyncExternalStore(subscribeToNothing, readRequestedTab, () => "history");
-  // The user's choice, once made, wins over the deep link.
   const [chosenTab, setChosenTab] = useState<string | null>(null);
-  const activeTab = chosenTab ?? requestedTab;
+  return (
+    <VenuePage resolution={resolution} venueId={venueId} icon={Activity} subject="Jobs">
+      {venue && (
+        <JobHistory
+          key={venueScope(venue)}
+          venue={venue}
+          resolution={resolution}
+          venueId={venueId}
+          activeTab={chosenTab ?? requestedTab}
+          onTabChange={setChosenTab}
+        />
+      )}
+    </VenuePage>
+  );
+}
+
+function JobHistory({ venue, venueId, resolution, activeTab, onTabChange }: JobListProps & {
+  activeTab: string;
+  onTabChange: (tab: string) => void;
+  venue: Venue;
+  resolution: ResolvedVenueContext;
+}) {
+  const { auth, isAuthenticated } = resolution;
   const requestedStatusParam = useSyncExternalStore(subscribeToNothing, readRequestedStatus, () => "");
   const requestedStatus = useMemo(
     () => requestedStatusParam.split(",").filter((s) => KNOWN_STATUSES.has(s)),
@@ -99,56 +116,17 @@ export function JobList({ venueId }: JobListProps = {}) {
   // Set the moment a grow is requested; cleared when the next fetch settles, so
   // a burst of scroll events can't stack multiple windows at once.
   const growingRef = useRef(false);
-  const {
-    data: pageData,
-    loading: pageLoading,
-    settled: pageSettled,
-    error: pageError,
-    run: runPageQuery,
-    reset: resetPageQuery,
-  } = useLatestQuery(EMPTY_JOB_QUERY);
-  const {
-    data: recentData,
-    loading: recentLoading,
-    settled: recentSettled,
-    error: recentError,
-    run: runRecentQuery,
-    reset: resetRecentQuery,
-  } = useLatestQuery(EMPTY_JOB_QUERY);
-  const {
-    data: statsData,
-    settled: statsSettled,
-    run: runStatsQuery,
-    reset: resetStatsQuery,
-  } = useLatestQuery(EMPTY_JOB_QUERY);
-  const resolvedVenue = useResolvedVenueContext(venueId);
-  const { descriptor: venueObj, venue, auth, isAuthenticated } = resolvedVenue;
   // Resolves each row's true operation adapter from a catalogue index read once
   // per venue (job-free), so a job whose `op` is a content hash (most of them —
   // covia#322) still shows its real adapter icon instead of the generic tile.
   const operationAdapters = useOperationAdapters(venue, isAuthenticated);
-  const venueStatus = resolvedVenue.status ?? (venue ? "ready" : "absent");
-  const prevVenueId = useRef<string | undefined>(undefined);
-  const venueKey = venueObj?.venueId ?? "";
-  // Last authoritative job count per venue: slice responses carry the live
-  // count, so pagination and refresh can skip the list() count probe — the
-  // window self-corrects (sliceJobWindow) if the index moved meanwhile.
-  const countRef = useRef<{ venueId: string; count: number } | null>(null);
-  // The auth a failed fetch re-probes with, kept in a ref (written from an
-  // effect, never during render) so the fetch callbacks don't depend on the
-  // auth object's identity — it's only consulted when a fetch fails, and a
-  // caller that hands over a fresh object per render must not refetch.
-  const authRef = useRef(auth);
-  useEffect(() => {
-    authRef.current = auth;
-  }, [auth]);
   // Infinite scroll: how many of the newest jobs are currently shown. Grows in
   // ITEMS_PER_PAGE steps as the user scrolls the list; the unfiltered fetch
   // reads the newest `visibleCount` from the lattice, filter mode slices its
   // window client-side to the same count. The window is stored with the venue
   // and filters it was grown under, so a change to either starts from the
   // first page in the same render — the feed fetch never sees the stale count.
-  const resetKey = `${venueKey} ${statusFilter.join(" ")} ${dateFilter.join(" ")} ${debouncedQuery}`;
+  const resetKey = `${statusFilter.join(" ")} ${dateFilter.join(" ")} ${debouncedQuery}`;
   const [shown, setShown] = useState({ resetKey, count: ITEMS_PER_PAGE });
   const visibleCount = shown.resetKey === resetKey ? shown.count : ITEMS_PER_PAGE;
 
@@ -170,78 +148,6 @@ export function JobList({ venueId }: JobListProps = {}) {
     });
   }, []);
 
-  // The caller's job index lives at lattice path "j", and the values API
-  // paginates it properly (offset/limit + total count) — one windowed slice
-  // returns full job records. The REST /jobs route can't do this: it returns
-  // every id and ignores limit/offset (covia#229), which is why this page
-  // used to pull the full id list and then GET each job individually.
-  // Records arrive oldest-first (time-ordered keys), so windows are computed
-  // from the end and reversed for newest-first display.
-  // One page of the full history: ranks [(page-1)*size, page*size) from the end.
-  //
-  // The window is positions-from-the-end, which needs a total count up front —
-  // but `workspace.list("j", 1)` (for the count) and `workspace.slice("j", ...)`
-  // (for the page) are two separate round trips, not one atomic read. If the
-  // index grows between them the window is computed against a stale count and
-  // silently comes out wrong (covia-ai/frontend#193: the newest job landed on
-  // page 2 while page 1 still showed days-old entries). `slice`'s own response
-  // carries the collection's count as read at slice time (CoviaAdapter.java
-  // handleSlice computes `total` from the same live value it pages), so it's
-  // authoritative for that specific read — if it disagrees with the count used
-  // to pick the window, recompute against it and slice once more.
-  // One windowed-slice read, parametrised by size + which query slot it feeds.
-  // The three fetches below differ ONLY in those two things; everything else
-  // (count guess, end-anchored window, #193 self-correcting slice, revalidate-
-  // on-failure) is identical, so it lives here once.
-  const fetchSlice = useCallback(
-    async (
-      size: number,
-      runQuery: typeof runPageQuery,
-      resetQuery: typeof resetPageQuery,
-    ) => {
-      if (!venue || venueStatus !== "ready") {
-        resetQuery();
-        return;
-      }
-      await runQuery(async () => {
-        try {
-          const cached = countRef.current;
-          const guessCount = cached?.venueId === venueKey
-            ? cached.count
-            : (await venue.workspace.list("j", 1)).count ?? 0;
-          // A fresh window from the END of the index each time (rather than
-          // appending offset pages) keeps the #193 count-race from mattering:
-          // no drifting anchor, and a job completing mid-scroll simply appears
-          // in the next read.
-          const windowFor = (count: number) => ({ start: Math.max(0, count - size), end: count });
-          const { count, values } = await sliceJobWindow(venue, windowFor, guessCount);
-          countRef.current = { venueId: venueKey, count };
-          return { totalCount: count, records: jobRecordsFromSlice(values) };
-        } catch (error) {
-          revalidateVenueOnFailure(venue, authRef.current, error);
-          throw error;
-        }
-      });
-    },
-    [venue, venueKey, venueStatus],
-  );
-
-  // Feed: the newest `visibleCount` (infinite scroll). Filter: the newest
-  // FILTER_WINDOW, filtered/paged client-side. Stats: the newest STATS_WINDOW
-  // venue-wide, so success rate + latency stay stable as you paginate.
-  const fetchFeed = useCallback(
-    () => fetchSlice(visibleCount, runPageQuery, resetPageQuery),
-    [fetchSlice, visibleCount, runPageQuery, resetPageQuery],
-  );
-  const fetchWindow = useCallback(
-    () => fetchSlice(FILTER_WINDOW, runRecentQuery, resetRecentQuery),
-    [fetchSlice, runRecentQuery, resetRecentQuery],
-  );
-  const fetchStats = useCallback(
-    () => fetchSlice(STATS_WINDOW, runStatsQuery, resetStatsQuery),
-    [fetchSlice, runStatsQuery, resetStatsQuery],
-  );
-
   // Debounce free-text search so typing doesn't fire a fresh window fetch
   // on every keystroke.
   useEffect(() => {
@@ -250,7 +156,10 @@ export function JobList({ venueId }: JobListProps = {}) {
   }, [searchQuery]);
 
   const hasFilters = statusFilter.length > 0 || dateFilter.length > 0 || debouncedQuery.trim().length > 0;
-  const windowRecords = recentData.records;
+  const { current, stats } = useJobHistory(venue, auth, visibleCount, hasFilters, refreshTick);
+  const { data: pageData, loading, error: loadError, settled: countsKnown } = current;
+  const { data: statsData, settled: statsSettled } = stats;
+  const windowRecords = pageData.records;
 
   // Client-side filtering over the fetched window (filter mode only).
   const filteredRecords = useMemo(() => {
@@ -264,15 +173,8 @@ export function JobList({ venueId }: JobListProps = {}) {
 
   // What the table renders: the server-paged window, or a client-side page
   // of the filtered records.
-  const totalCount = hasFilters
-    ? recentData.totalCount
-    : pageData.totalCount || recentData.totalCount;
+  const totalCount = pageData.totalCount;
   const matchTotal = filteredRecords ? filteredRecords.length : totalCount;
-  // Until a read has landed, `totalCount` is the placeholder zero, not an
-  // answer. Rendering it says "this venue has no jobs" to anyone who looks
-  // during the first seconds of a cold load (#419).
-  const countsKnown = hasFilters ? recentSettled : pageSettled || recentSettled;
-
   const pageRecords = filteredRecords
     ? filteredRecords.slice(0, visibleCount)
     : pageData.records;
@@ -342,9 +244,6 @@ export function JobList({ venueId }: JobListProps = {}) {
   );
   const liveJobs = useActiveJobsLive(venue, activeIds);
 
-  const loading = hasFilters ? recentLoading : pageLoading;
-  const loadError = hasFilters ? recentError : pageError ?? recentError;
-
   // Grow the window by one page. Guarded so scroll bursts don't stack windows.
   const maybeLoadMore = useCallback(() => {
     if (!hasMore || loading || growingRef.current) return;
@@ -357,7 +256,9 @@ export function JobList({ venueId }: JobListProps = {}) {
 
   // Clear the grow guard once a fetch settles (unfiltered) or immediately
   // (filtered has no fetch), so the next scroll can load again.
-  useEffect(() => { if (!pageLoading) growingRef.current = false; }, [pageLoading, pageData]);
+  useEffect(() => {
+    if (!loading) growingRef.current = false;
+  }, [loading, pageData, visibleCount]);
 
   const onBoxScroll = useCallback((e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
@@ -382,88 +283,23 @@ export function JobList({ venueId }: JobListProps = {}) {
     return () => io.disconnect();
   }, [hasMore, maybeLoadMore, pageRecords.length]);
 
-  // On venue change, reset view state and cached data BEFORE the fetch
-  // effects below run (effect order matters: fetches keep stale data visible
-  // during refresh, which must not leak across venues).
-  useEffect(() => {
-    if (!venueObj) return;
-    if (prevVenueId.current !== venueObj.venueId) {
-      // First mount (no previous venue) keeps the ?status= deep link; a real
-      // switch clears it along with the rest.
-      setStatusFilter(prevVenueId.current === undefined ? null : []);
-      setDateFilter([]);
-      setSearchQuery("");
-      setDebouncedQuery("");
-      countRef.current = null;
-      resetPageQuery();
-      resetRecentQuery();
-      resetStatsQuery();
-      prevVenueId.current = venueObj.venueId;
-    }
-  }, [venueObj, resetPageQuery, resetRecentQuery, resetStatsQuery]);
-
-  // Default mode: one windowed slice per page.
-  useEffect(() => {
-    if (!hasFilters) fetchFeed();
-  }, [fetchFeed, hasFilters, refreshTick]);
-
-  // Headline stats: one recent-window read per venue, refreshed on the poll.
-  // Gated on a known count so it reuses the page load's count probe (via
-  // countRef) rather than firing a second list() of its own.
-  useEffect(() => {
-    if (totalCount > 0) fetchStats();
-  }, [fetchStats, refreshTick, totalCount]);
-
-  // Filter mode only: the 100-record window is a heavy read (full job
-  // records, several hundred KB on busy venues), so it is fetched when
-  // filters are first used — never on plain page loads or poll ticks.
-  useEffect(() => {
-    if (hasFilters) fetchWindow();
-  }, [fetchWindow, hasFilters, refreshTick]);
-
   // Poll every 5 s when there are active jobs on the current page.
   useEffect(() => {
     const hasActive = pageRecords.some(j => isJobLive(j.status));
-    if (!hasActive || !venueObj) return;
+    if (!hasActive) return;
     const id = setInterval(() => setRefreshTick(t => t + 1), 5000);
     return () => clearInterval(id);
-  }, [pageRecords, venueObj]);
-
-  if (venueStatus !== "ready" || !venue)
-    return (
-      <ContentLayout>
-        <TopBar venueId={venueId} venueName={venueObj?.metadata.name} />
-        <VenueResolutionState
-          status={venueStatus}
-          error={resolvedVenue.error}
-          icon={Activity}
-          subject="Jobs"
-          venueId={venueId}
-        />
-      </ContentLayout>
-  )
-
-    const encodedPath = (jobId:string) => {
-        // No routeVenueId means this list is rendered from the unscoped
-        // /jobs route — link to the venue-less /job/{id} route (venue comes
-        // from whichever one is globally selected) instead of embedding the
-        // venue slug, matching AssetCard's `scoped` behavior for assets and
-        // operations.
-        if (!venueId) return "/job/"+jobId;
-        return "/venues/"+encodeURIComponent(venueObj?.venueId || "")+"/jobs/"+jobId;
-
-    };
+  }, [pageRecords]);
 
   return (
-    <ContentLayout >
-      <TopBar venueId={venueId} venueName={venueObj?.metadata.name}/>
-      <Tabs value={activeTab} onValueChange={setChosenTab} className="mt-2">
+    <>
+      <Tabs value={activeTab} onValueChange={onTabChange} className="mt-2">
         <TabsList data-testid="jobs-tabs">
           <TabsTrigger value="history" data-testid="jobs-tab-history">History</TabsTrigger>
           <TabsTrigger value="scheduled" data-testid="jobs-tab-scheduled">Scheduled</TabsTrigger>
         </TabsList>
         <TabsContent value="scheduled">
-          <ScheduledList venueId={venueId} />
+          <ScheduledList venue={venue} ownDid={auth?.did} venueId={venueId} />
         </TabsContent>
         <TabsContent value="history">
       {/* Full-height column so the stat tiles pin to the viewport bottom via
@@ -523,28 +359,19 @@ export function JobList({ venueId }: JobListProps = {}) {
         ) : (
         <>
         <Table className="hidden md:table">
-          <TableHeader >
+          <TableHeader>
             <TableRow className="bg-secondary hover:bg-secondary rounded-full text-secondary-foreground ">
-              <TableCell className="text-left">
-                <button onClick={() => toggleSort("operation")} className="inline-flex items-center gap-1 hover:text-foreground transition-colors">
-                  Operation
-                  {sort.col === "operation" ? (sort.dir === "asc" ? <ArrowUp size={14} /> : <ArrowDown size={14} />) : <ArrowUpDown size={14} />}
-                </button>
-              </TableCell>
-              <TableCell className="text-left">
-                <button onClick={() => toggleSort("date")} className="inline-flex items-center gap-1 hover:text-foreground transition-colors">
-                  Started
-                  {sort.col === "date" ? (sort.dir === "asc" ? <ArrowUp size={14} /> : <ArrowDown size={14} />) : <ArrowUpDown size={14} />}
-                </button>
-              </TableCell>
-              <TableCell className="text-left">Duration</TableCell>
-              <TableCell className="text-left">
-                <button onClick={() => toggleSort("status")} className="inline-flex items-center gap-1 hover:text-foreground transition-colors">
-                  Status
-                  {sort.col === "status" ? (sort.dir === "asc" ? <ArrowUp size={14} /> : <ArrowDown size={14} />) : <ArrowUpDown size={14} />}
-                </button>
-              </TableCell>
-              <TableCell className="w-10 text-right"><span className="sr-only">Actions</span></TableCell>
+              <SortableTableHead direction={sort.col === "operation" ? sort.dir : undefined} onSort={() => toggleSort("operation")}>
+                Operation
+              </SortableTableHead>
+              <SortableTableHead direction={sort.col === "date" ? sort.dir : undefined} onSort={() => toggleSort("date")}>
+                Started
+              </SortableTableHead>
+              <TableHead scope="col" className="text-inherit text-left">Duration</TableHead>
+              <SortableTableHead direction={sort.col === "status" ? sort.dir : undefined} onSort={() => toggleSort("status")}>
+                Status
+              </SortableTableHead>
+              <TableHead scope="col" className="text-inherit w-10 text-right"><span className="sr-only">Actions</span></TableHead>
             </TableRow>
           </TableHeader>
 
@@ -656,13 +483,12 @@ export function JobList({ venueId }: JobListProps = {}) {
       <JobDetailDrawer
         job={drawerJob}
         venue={venue}
-        venueId={venueId}
-        fullHref={drawerJob ? encodedPath(drawerJob.id ?? "") : undefined}
+        fullHref={drawerJob ? jobPath(venueId ? venue.venueId : undefined, drawerJob.id ?? "") : undefined}
         onOpenChange={(open) => { if (!open) setDrawerJob(null); }}
         onChanged={() => setRefreshTick(t => t + 1)}
       />
-    </ContentLayout>
-);
+    </>
+  );
 }
 
 /** Format a millisecond duration the way the table cells do. */

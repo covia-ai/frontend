@@ -38,12 +38,13 @@ jest.mock("@/lib/notify", () => require("@test/notify").notifyMock);
 import { ConnectionsList } from "@/components/ConnectionsList";
 
 function makeVenue(secretNames: string[] = []) {
+  const names = new Set(secretNames);
   return {
     baseUrl: "https://venue.example",
     secrets: {
-      list: jest.fn().mockResolvedValue(secretNames),
-      set: jest.fn().mockResolvedValue(undefined),
-      delete: jest.fn().mockResolvedValue(undefined),
+      list: jest.fn(async () => [...names]),
+      set: jest.fn(async (name: string) => { names.add(name); }),
+      delete: jest.fn(async (name: string) => { names.delete(name); }),
     },
     operations: { run: jest.fn().mockResolvedValue({ status: 200, body: '{"user":{"name":"Ada"}}' }) },
   };

@@ -1,3 +1,4 @@
+import type { AssetListItem } from "@covia/covia-sdk";
 import { Waypoints } from "lucide-react";
 import { isAgentTemplateMetadata } from "@/lib/agent-templates";
 import { conceptLook } from "@/lib/concept-icons";
@@ -58,4 +59,12 @@ export function getAssetKind(metadata: any): AssetKind {
   if (metadata?.content !== undefined) return "artifact";
 
   return "reference";
+}
+
+// Only named, hash-addressed data belongs in artifact search. Older venues
+// ignore the server's kind filter, and templates and skills have their own views.
+export function isCatalogArtifact(entry: AssetListItem): boolean {
+  if (entry.metadata?.name == null) return false;
+  const kind = getAssetKind(entry.metadata);
+  return kind === "artifact" || kind === "reference";
 }

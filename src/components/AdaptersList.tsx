@@ -4,20 +4,20 @@ import { Fragment, useMemo, useState } from "react";
 import type { AdapterInfo } from "@covia/covia-sdk";
 import { useResolvedVenueContext } from "@/hooks/use-resolved-venue";
 import { useVenueRead } from "@/hooks/use-venue-read";
+import { venueScopedHref } from "@/lib/routes";
 import { useRouter } from "next/navigation";
-import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { TopBar } from "@/components/admin-panel/TopBar";
+import { SortableTableHead } from "@/components/SortableTableHead";
+import { VenuePage } from "@/components/VenuePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Spinner } from "@/components/ui/shadcn-io/spinner";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Plug, Search } from "lucide-react";
+import { ChevronRight, Plug, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TypeTile } from "@/components/TypeTile";
 import { adapterLookup } from "@/lib/adapter-icons";
 import { ListLoadError } from "@/components/ListLoadError";
-import { VenueResolutionState } from "@/components/VenueResolutionState";
 
 type SortCol = "name" | "ops";
 
@@ -28,13 +28,15 @@ interface AdaptersListProps {
 export function AdaptersList({ venueId }: AdaptersListProps) {
   // Take the whole resolution, not just the Venue: a definitive failure must
   // be shown, not swallowed into an endless spinner (#428).
-  const { venue, auth, descriptor, status: venueStatus, error: venueError } = useResolvedVenueContext(venueId);
+  const resolution = useResolvedVenueContext(venueId);
+  const { venue, auth } = resolution;
   // Job-free: reads straight from the lattice (v/info/adapters), so it
   // includes adapters with zero catalog operations — unlike inferring
   // adapter names from metadata.operation.adapter on the operations list.
   const { data: adapters, loading, error, reload } = useVenueRead<AdapterInfo[]>({
     venue,
     auth,
+    enabled: resolution.status === "ready",
     initial: [],
     failureTitle: "Unable to load adapters",
     load: (v) => v.adapters.list(),
@@ -68,27 +70,11 @@ export function AdaptersList({ venueId }: AdaptersListProps) {
 
   const goToOperation = (path: string) => {
     if (!venue) return;
-    const segments = path.split("/").map(encodeURIComponent).join("/");
-    router.push(`/venues/${encodeURIComponent(venue.venueId)}/operations/${segments}`);
+    router.push(venueScopedHref(venue.venueId, "operations", path));
   };
 
-  if (venueStatus !== "ready")
-    return (
-      <ContentLayout>
-        <TopBar venueId={venueId} venueName={descriptor?.metadata.name} />
-        <VenueResolutionState
-          status={venueStatus}
-          error={venueError}
-          icon={Plug}
-          subject="Adapters"
-          venueId={venueId}
-        />
-      </ContentLayout>
-    );
-
   return (
-    <ContentLayout>
-      <TopBar venueId={venueId} venueName={venue?.metadata.name} />
+    <VenuePage resolution={resolution} venueId={venueId} icon={Plug} subject="Adapters">
 
       <div className="flex flex-col gap-6">
         <Card className="p-6">
@@ -148,33 +134,13 @@ export function AdaptersList({ venueId }: AdaptersListProps) {
               <Table>
                 <TableHeader>
                   <TableRow className="bg-secondary hover:bg-secondary text-secondary-foreground">
-                    <TableCell className="text-left">
-                      <button
-                        onClick={() => toggleSort("name")}
-                        className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
-                      >
-                        Adapter
-                        {sort.col === "name" ? (
-                          sort.dir === "asc" ? <ArrowUp size={14} /> : <ArrowDown size={14} />
-                        ) : (
-                          <ArrowUpDown size={14} />
-                        )}
-                      </button>
-                    </TableCell>
-                    <TableCell className="text-left">Description</TableCell>
-                    <TableCell className="text-right">
-                      <button
-                        onClick={() => toggleSort("ops")}
-                        className="inline-flex items-center gap-1 hover:text-foreground transition-colors ml-auto"
-                      >
-                        Operations
-                        {sort.col === "ops" ? (
-                          sort.dir === "asc" ? <ArrowUp size={14} /> : <ArrowDown size={14} />
-                        ) : (
-                          <ArrowUpDown size={14} />
-                        )}
-                      </button>
-                    </TableCell>
+                    <SortableTableHead direction={sort.col === "name" ? sort.dir : undefined} onSort={() => toggleSort("name")}>
+                      Adapter
+                    </SortableTableHead>
+                    <TableHead scope="col" className="text-inherit text-left">Description</TableHead>
+                    <SortableTableHead className="text-right" direction={sort.col === "ops" ? sort.dir : undefined} onSort={() => toggleSort("ops")}>
+                      Operations
+                    </SortableTableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -193,17 +159,19 @@ export function AdaptersList({ venueId }: AdaptersListProps) {
                           }
                         >
                           <TableCell className="font-mono font-semibold whitespace-nowrap">
-                            <span className="inline-flex items-center gap-2">
-                              <ChevronRight
-                                size={14}
-                                className={cn(
-                                  "shrink-0 text-muted-foreground transition-transform",
-                                  isExpanded && "rotate-90",
-                                )}
-                              />
-                              <TypeTile Icon={look.Icon} tile={look.tile} className="size-7 rounded-md" iconSize={15} title={adapter.name} />
-                              {adapter.name}
-                            </span>
+                            <button type="button" aria-expanded={isExpanded}>
+                              <span className="inline-flex items-center gap-2">
+                                <ChevronRight
+                                  size={14}
+                                  className={cn(
+                                    "shrink-0 text-muted-foreground transition-transform",
+                                    isExpanded && "rotate-90",
+                                  )}
+                                />
+                                <TypeTile Icon={look.Icon} tile={look.tile} className="size-7 rounded-md" iconSize={15} title={adapter.name} />
+                                {adapter.name}
+                              </span>
+                            </button>
                           </TableCell>
                           <TableCell
                             className="max-w-0 w-full truncate text-muted-foreground"
@@ -253,6 +221,6 @@ export function AdaptersList({ venueId }: AdaptersListProps) {
           </CardContent>
         </Card>
       </div>
-    </ContentLayout>
+    </VenuePage>
   );
 }

@@ -193,7 +193,7 @@ describe("McpToolsList (4D)", () => {
   it("offers a sign-in gate when the venue requires auth", async () => {
     mockResolution = {
       descriptor: null,
-      venue: undefined,
+      venue: mockVenue,
       auth: null,
       isAuthenticated: false,
       status: "auth-required",

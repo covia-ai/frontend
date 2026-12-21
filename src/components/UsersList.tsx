@@ -5,11 +5,10 @@ import type { AuthenticationKeysMap, StatusData, UserSummary } from "@covia/covi
 import { useResolvedVenueContext } from "@/hooks/use-resolved-venue";
 import { useVenueRead } from "@/hooks/use-venue-read";
 import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { TopBar } from "@/components/admin-panel/TopBar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Spinner } from "@/components/ui/shadcn-io/spinner";
 import { DidDisplay } from "@/components/DidDisplay";
 import {
@@ -211,8 +210,7 @@ export function UsersList({ venueId }: UsersListProps) {
   }
 
   return (
-    <ContentLayout>
-      <TopBar venueId={venueId} venueName={venue?.metadata.name} />
+    <ContentLayout venueId={venueId} venueName={venue?.metadata.name}>
 
       <div className="flex flex-col gap-6">
         <Card className="p-6">
@@ -321,8 +319,8 @@ export function UsersList({ venueId }: UsersListProps) {
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-secondary hover:bg-secondary text-secondary-foreground">
-                      <TableCell className="text-left">DID</TableCell>
-                      <TableCell className="text-left">Account type</TableCell>
+                      <TableHead scope="col" className="text-inherit text-left">DID</TableHead>
+                      <TableHead scope="col" className="text-inherit text-left">Account type</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -338,10 +336,17 @@ export function UsersList({ venueId }: UsersListProps) {
                                 instead of the table overflowing on mobile. */}
                             <TableCell className="font-mono max-w-0 w-full">
                               <span className="flex items-center gap-1.5 min-w-0">
-                                <ChevronRight
-                                  size={14}
-                                  className={`shrink-0 text-muted-foreground transition-transform ${isExpanded ? "rotate-90" : ""}`}
-                                />
+                                <button
+                                  type="button"
+                                  className="shrink-0 p-1"
+                                  aria-expanded={isExpanded}
+                                  aria-label={`Authenticators for ${user.did}`}
+                                >
+                                  <ChevronRight
+                                    size={14}
+                                    className={`shrink-0 text-muted-foreground transition-transform ${isExpanded ? "rotate-90" : ""}`}
+                                  />
+                                </button>
                                 {/* DidDisplay is itself a dropdown trigger (Copy menu) — stop the
                                     click from also toggling row expand, so the two interactions
                                     (copy vs. expand) never fire together from one click. */}

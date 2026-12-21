@@ -1,3 +1,4 @@
+import { forgetPaletteHistory } from "@/hooks/use-command-palette";
 import { useVenues, type VenueReplacement } from "@/hooks/use-venues";
 import { useAuthStore } from "@/hooks/use-auth";
 import { evictVenueInstances } from "@/lib/venue-registry";
@@ -11,6 +12,7 @@ import { notifyWarning } from "@/lib/notify";
 // list: cached SDK instances and the credentials scoped to it.
 function dropVenueScopedState(venueId: string): void {
   evictVenueInstances(venueId);
+  forgetPaletteHistory([venueId]);
   useAuthStore.getState().purgeVenueAuth(venueId);
 }
 

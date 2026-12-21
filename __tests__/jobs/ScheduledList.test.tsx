@@ -20,16 +20,7 @@ const mockVenue: any = {
 };
 
 const mockOwnDid = 'did:key:z6MkSelf';
-jest.mock('@/hooks/use-resolved-venue', () => ({
-  useResolvedVenueContext: () => ({
-    descriptor: mockVenue,
-    venue: mockVenue,
-    auth: { type: 'keypair', did: mockOwnDid },
-    isAuthenticated: true,
-    status: 'ready',
-    error: null,
-  }),
-}));
+const scheduleProps = { venue: mockVenue, ownDid: mockOwnDid };
 
 let mockSelectedVenueId: string | null = 'venue-1';
 jest.mock('@/hooks/use-venues', () => ({
@@ -60,7 +51,7 @@ describe('ScheduledList', () => {
   });
 
   it('lists pending events via the job-free GET /api/v1/schedules, not an invoke', async () => {
-    render(<ScheduledList />);
+    render(<ScheduledList {...scheduleProps} />);
 
     await waitFor(() => expect(screen.getAllByText(/v\/ops\//).length).toBe(2));
     expect(mockFetchWithError).toHaveBeenCalledWith(
@@ -75,13 +66,13 @@ describe('ScheduledList', () => {
 
   it('shows an empty state when there are no scheduled events', async () => {
     mockFetchWithError.mockResolvedValue({ events: [] });
-    render(<ScheduledList />);
+    render(<ScheduledList {...scheduleProps} />);
     expect(await screen.findByText('No scheduled events')).toBeInTheDocument();
   });
 
   it('cancels an event only after confirming, via scheduler:cancel', async () => {
     const user = userEvent.setup();
-    render(<ScheduledList />);
+    render(<ScheduledList {...scheduleProps} />);
     await screen.findByText('v/ops/http/get');
 
     const cancelButtons = screen.getAllByRole('button', { name: 'cancel' });
@@ -96,7 +87,7 @@ describe('ScheduledList', () => {
 
   it('backing out of the cancel confirm never calls scheduler:cancel', async () => {
     const user = userEvent.setup();
-    render(<ScheduledList />);
+    render(<ScheduledList {...scheduleProps} />);
     await screen.findByText('v/ops/http/get');
 
     await user.click(screen.getAllByRole('button', { name: 'cancel' })[0]);
@@ -106,7 +97,7 @@ describe('ScheduledList', () => {
 
   it('triggers an event now only after confirming, via scheduler:trigger', async () => {
     const user = userEvent.setup();
-    render(<ScheduledList />);
+    render(<ScheduledList {...scheduleProps} />);
     await screen.findByText('v/ops/http/get');
 
     await user.click(screen.getAllByRole('button', { name: 'trigger now' })[0]);
@@ -136,14 +127,14 @@ describe('ScheduledList', () => {
     });
 
     it('labels an event with its description and links an agent wake to its agent', async () => {
-      render(<ScheduledList />);
+      render(<ScheduledList {...scheduleProps} />);
 
       expect(await screen.findByTestId('schedule-description')).toHaveTextContent('Morning summary');
       expect(screen.getByTestId('schedule-agent')).toHaveAttribute('href', '/agents/agent/reporter');
     });
 
     it('names the scheduler only when it is not the signed-in account', async () => {
-      render(<ScheduledList />);
+      render(<ScheduledList {...scheduleProps} />);
       await screen.findByTestId('schedule-description');
 
       const byLines = screen.getAllByTestId('schedule-by');
@@ -155,7 +146,7 @@ describe('ScheduledList', () => {
       mockFetchWithError.mockResolvedValue({
         events: [{ ...event('h5', 'agent:trigger', 20 * 60_000), description: 'Old wake' }, wake],
       });
-      render(<ScheduledList />);
+      render(<ScheduledList {...scheduleProps} />);
 
       const warnings = await screen.findAllByTestId('schedule-unrunnable');
       expect(warnings).toHaveLength(1);
@@ -164,7 +155,7 @@ describe('ScheduledList', () => {
 
     it("leaves the agent unlinked when the list is another venue's", async () => {
       mockSelectedVenueId = 'venue-2';
-      render(<ScheduledList venueId="venue-1" />);
+      render(<ScheduledList {...scheduleProps} venueId="venue-1" />);
 
       const agent = await screen.findByTestId('schedule-agent');
       expect(agent).not.toHaveAttribute('href');
@@ -173,7 +164,7 @@ describe('ScheduledList', () => {
   });
 
   it('shows a live next-run countdown derived from the fire time', async () => {
-    render(<ScheduledList />);
+    render(<ScheduledList {...scheduleProps} />);
     await screen.findByText('v/ops/http/get');
     expect(screen.getByText(/in 5 min/)).toBeInTheDocument();
     expect(screen.getByText(/in 1 min/)).toBeInTheDocument();

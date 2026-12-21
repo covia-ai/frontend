@@ -1,4 +1,3 @@
-import { ContentLayout } from "@/components/admin-panel/content-layout";
 import { AgentProfile } from "@/components/AgentProfile";
 import { routeParam } from "@/lib/route-params";
 
@@ -13,9 +12,5 @@ export default async function AgentDetailPage({
 }) {
   const { agentId } = await params;
 
-  return (
-    <ContentLayout>
-      <AgentProfile agentId={routeParam(agentId)} />
-    </ContentLayout>
-  );
+  return <AgentProfile agentId={routeParam(agentId)} />;
 }

@@ -1,9 +1,11 @@
 "use client";
 
+import type { Venue } from "@covia/covia-sdk";
 import { useEffect, useMemo } from "react";
 import { useVenues } from "@/hooks/use-venues";
 import { useAuthStore } from "@/hooks/use-auth";
 import { useLatestQuery } from "@/hooks/use-latest-query";
+import { venueScope } from "@/lib/venue-scope";
 import { getVenueFor } from "@/lib/venue-registry";
 import { fetchVenueItems, type PaletteItem } from "@/lib/command-palette";
 
@@ -14,10 +16,10 @@ type CacheEntry = { items: PaletteItem[]; fetchedAt: number };
 // Module-level so results survive the palette closing and reopening — the
 // dialog's "results within ~150ms" acceptance line only holds if reopening
 // doesn't refetch everything from scratch.
-const cache = new Map<string, CacheEntry>();
+const cache = new WeakMap<Venue, CacheEntry>();
 
-function itemsFromCache(venueIds: string[]): PaletteItem[] {
-  return venueIds.flatMap((id) => cache.get(id)?.items ?? []);
+function itemsFromCache(clients: Venue[]): PaletteItem[] {
+  return clients.flatMap((venue) => cache.get(venue)?.items ?? []);
 }
 
 export type CommandPaletteData = {
@@ -28,9 +30,9 @@ export type CommandPaletteData = {
 
 // What a refresh publishes: the venue set it read for, that set's items as of
 // the read, and the venues that could not be reached.
-type Refresh = { venueIds: string[]; items: PaletteItem[]; unreachableVenueIds: string[] };
+type Refresh = { scope: string; items: PaletteItem[]; unreachableVenueIds: string[] };
 
-const NO_REFRESH: Refresh = { venueIds: [], items: [], unreachableVenueIds: [] };
+const NO_REFRESH: Refresh = { scope: "", items: [], unreachableVenueIds: [] };
 
 // Fetches every connected venue's palette catalog in parallel, lazily (only
 // once `active`, i.e. the palette is actually open). Cached results render
@@ -39,46 +41,51 @@ const NO_REFRESH: Refresh = { venueIds: [], items: [], unreachableVenueIds: [] }
 export function useCommandPaletteData(active: boolean): CommandPaletteData {
   const venues = useVenues((state) => state.venues);
   const authMap = useAuthStore((state) => state.authMap);
-  const venueIds = useMemo(() => venues.map((v) => v.venueId), [venues]);
+  // A change of account or endpoint gets a different client even if the
+  // venue ID is unchanged. Do not construct clients until the palette opens.
+  const clients = useMemo(
+    () => active ? venues.map((v) => getVenueFor(v, authMap[v.venueId] ?? null)) : [],
+    [active, venues, authMap],
+  );
+  // Do not retain SDK clients (and their credentials) in the last result.
+  const scope = clients.map(venueScope).join(",");
   const { data: refresh, loading: refreshing, run } = useLatestQuery<Refresh>(NO_REFRESH);
 
   useEffect(() => {
     if (!active) return;
     const now = Date.now();
-    const stale = venues.filter((v) => {
-      const cached = cache.get(v.venueId);
-      return !cached || now - cached.fetchedAt > CACHE_TTL_MS;
+    const stale = clients.flatMap((venue, index) => {
+      const cached = cache.get(venue);
+      if (cached && now - cached.fetchedAt <= CACHE_TTL_MS) return [];
+      return [{ venue, descriptor: venues[index] }];
     });
     if (stale.length === 0) return;
 
     void run(async () => {
       const results = await Promise.allSettled(
-        stale.map(async (descriptor) => {
-          const auth = authMap[descriptor.venueId] ?? null;
-          const venue = getVenueFor(descriptor, auth);
+        stale.map(async ({ venue, descriptor }) => {
+          const auth = authMap[descriptor.venueId];
           const { items: venueItems, failed } = await fetchVenueItems(venue, descriptor, {
             authenticated: !!auth,
           });
-          cache.set(descriptor.venueId, { items: venueItems, fetchedAt: Date.now() });
+          cache.set(venue, { items: venueItems, fetchedAt: Date.now() });
           return { venueId: descriptor.venueId, failed };
         }),
       );
       const unreachableVenueIds = results
         .map((result, i) =>
-          result.status === "rejected" || result.value.failed ? stale[i].venueId : null,
+          result.status === "rejected" || result.value.failed ? stale[i].descriptor.venueId : null,
         )
         .filter((id): id is string => id !== null);
-      return { venueIds, items: itemsFromCache(venueIds), unreachableVenueIds };
+      return { scope, items: itemsFromCache(clients), unreachableVenueIds };
     });
-  }, [active, venues, venueIds, authMap, run]);
+  }, [active, venues, clients, scope, authMap, run]);
 
-  // A refresh that answered for the current venue set is the freshest view;
-  // otherwise the cache is, including whatever a refresh for an older set
-  // left in it.
+  const current = active && refresh.scope === scope;
   const items = useMemo(
-    () => (refresh.venueIds === venueIds ? refresh.items : itemsFromCache(venueIds)),
-    [refresh, venueIds],
+    () => current ? refresh.items : itemsFromCache(clients),
+    [current, refresh, clients],
   );
 
-  return { items, refreshing, unreachableVenueIds: refresh.unreachableVenueIds };
+  return { items, refreshing, unreachableVenueIds: current ? refresh.unreachableVenueIds : [] };
 }

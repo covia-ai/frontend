@@ -11,6 +11,7 @@ jest.mock("@/hooks/use-command-palette-data", () => ({
   useCommandPaletteData: jest.fn(),
 }));
 
+import { forgetAccountOnDevice } from "@/lib/forget-account";
 import { CommandPalette } from "@/components/CommandPalette";
 import { useCommandPalette } from "@/hooks/use-command-palette";
 import { useVenues } from "@/hooks/use-venues";
@@ -182,4 +183,26 @@ it("hides auth-gated navigation actions when signed out, shows them when signed 
   });
   rerender(<CommandPalette />);
   expect(screen.getByText("Go to Inbox")).toBeInTheDocument();
+});
+
+it("keeps recent selections private to the active account and clears them when forgotten", async () => {
+  const auth = { type: "bearer" as const, did: "did:key:first", token: "fixture-only" };
+  useAuthStore.setState({ authMap: { v1: auth } });
+  useCommandPalette.setState({ open: true });
+  mockUseCommandPaletteData.mockReturnValue({
+    items: [itemFixture()], refreshing: false, unreachableVenueIds: [],
+  });
+  render(<CommandPalette />);
+  await userEvent.click(screen.getByText("My Asset"));
+  expect(localStorage.getItem("command-palette")).not.toContain(auth.token);
+  mockUseCommandPaletteData.mockReturnValue({ items: [], refreshing: false, unreachableVenueIds: [] });
+  act(() => useAuthStore.setState({ authMap: {} }));
+  act(() => useCommandPalette.getState().setOpen(true));
+  expect(screen.queryByText("My Asset")).not.toBeInTheDocument();
+  act(() => useAuthStore.setState({ authMap: { v1: auth } }));
+  expect(screen.getByText("My Asset")).toBeInTheDocument();
+  const other = { ...itemFixture(), account: "bearer:did:key:other" };
+  act(() => useCommandPalette.getState().pushRecent(other));
+  act(() => forgetAccountOnDevice("v1"));
+  expect(useCommandPalette.getState().recentItems).toEqual([other]);
 });

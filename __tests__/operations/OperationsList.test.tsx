@@ -46,6 +46,7 @@ jest.mock('@/hooks/use-resolved-venue', () => ({
   useResolvedVenueContext: () => ({
     descriptor: mockVenue,
     venue: mockVenue,
+    status: 'ready',
     auth: { type: 'keypair' },
     isAuthenticated: true,
   }),

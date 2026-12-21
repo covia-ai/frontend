@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   CalendarClock,
   Clock,
@@ -29,7 +29,6 @@ import { DidDisplay } from "@/components/DidDisplay";
 import { CredentialBadges } from "@/components/CredentialBadges";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { StatusBadge } from "@/components/StatusBadge";
-import { TopBar } from "@/components/admin-panel/TopBar";
 import { ExecutionToolbar } from "@/components/ExecutionToolbar";
 import { ExecutionChildJobs } from "@/components/execution/ExecutionChildJobs";
 import { ExecutionDataTable } from "@/components/execution/ExecutionDataTable";
@@ -39,7 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Spinner } from "@/components/ui/shadcn-io/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { useExecutionLifecycle } from "@/hooks/use-execution-lifecycle";
+import type { useExecutionLifecycle } from "@/hooks/use-execution-lifecycle";
 import { cn, copyDataToClipBoard, formatDateTime } from "@/lib/utils";
 import { TONE_STYLES } from "@/lib/status";
 import {
@@ -83,29 +82,17 @@ function Panel({ icon: Icon, title, tone, children }: {
 
 export function ExecutionViewer({
   jobId,
-  venueId,
-  onNotFound,
+  execution,
 }: {
   jobId: string;
-  venueId?: string;
-  // Fires once when the job turns out not to exist on the resolved venue —
-  // e.g. PublicJobViewer redirects back to /jobs, since a venue-less job
-  // page follows whichever venue is globally selected and has no "correct"
-  // venue to fall back to.
-  onNotFound?: () => void;
+  execution: ReturnType<typeof useExecutionLifecycle>;
 }) {
-  const execution = useExecutionLifecycle({ jobId, venueId });
   const { venue, job, operationAsset } = execution;
-  const resolvedVenueId = venue?.venueId ?? venueId ?? "";
+  const resolvedVenueId = venue?.venueId ?? "";
   const operationSchema = operationAsset?.metadata?.operation;
   const declared = declaredResponseSchema(job?.input);
   // The settled value, unwrapped from the request's completion envelope.
   const typedValue = declared ? requestResultValue(job?.output) : undefined;
-
-  useEffect(() => {
-    if (execution.notFound) onNotFound?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [execution.notFound]);
 
   const op = job ? operationVisual(job, operationSchema?.adapter) : null;
   const sv = job ? statusVisual(job.status) : null;
@@ -115,8 +102,6 @@ export function ExecutionViewer({
 
   return (
     <>
-      <TopBar venueId={venueId} assetOrJobName={job?.name} venueName={venue?.metadata.name} />
-
       {execution.loading && (
         <div className="flex h-64 w-full items-center justify-center">
           <Spinner variant="ellipsis" className="text-primary" size={48} />

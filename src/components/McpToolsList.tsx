@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import type { MCPTool } from "@covia/covia-sdk";
-import { useResolvedVenueContext } from "@/hooks/use-resolved-venue";
+import type { MCPTool, Venue } from "@covia/covia-sdk";
+import { venueScope } from "@/lib/venue-scope";
+import { useResolvedVenueContext, type ResolvedVenueContext } from "@/hooks/use-resolved-venue";
 import { useVenueRead } from "@/hooks/use-venue-read";
-import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { TopBar } from "@/components/admin-panel/TopBar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,7 +18,7 @@ import { McpGlyph } from "@/components/adapter-glyphs";
 import { notifyWarning } from "@/lib/notify";
 import { useJobExecution } from "@/hooks/use-job-execution";
 import { ListLoadError } from "@/components/ListLoadError";
-import { VenueResolutionState } from "@/components/VenueResolutionState";
+import { VenuePage } from "@/components/VenuePage";
 import { jobPath, venueScopedHref } from "@/lib/routes";
 import { mcpToolOperation } from "@/lib/mcp-exposure";
 
@@ -56,9 +55,16 @@ function seedArgs(inputSchema: any): Record<string, unknown> {
 }
 
 export function McpToolsList({ venueId }: McpToolsListProps) {
-  // Take the whole resolution, not just the Venue: a definitive failure must
-  // be shown, not swallowed into an endless "Loading…" (#428).
-  const { venue, auth, descriptor, status: venueStatus, error: venueError } = useResolvedVenueContext(venueId);
+  const resolution = useResolvedVenueContext(venueId);
+  const { venue, auth } = resolution;
+  return (
+    <VenuePage resolution={resolution} venueId={venueId} icon={McpGlyph} subject="MCP Tools">
+      {venue && <ToolCatalog key={venueScope(venue)} venue={venue} auth={auth} />}
+    </VenuePage>
+  );
+}
+
+function ToolCatalog({ venue, auth }: { venue: Venue; auth: ResolvedVenueContext["auth"] }) {
   const { data: tools, loading, error, reload } = useVenueRead<McpTool[]>({
     venue,
     auth,
@@ -91,7 +97,7 @@ export function McpToolsList({ venueId }: McpToolsListProps) {
   };
 
   const handleRunTool = async () => {
-    if (!venue || !selectedTool) return;
+    if (!selectedTool) return;
     let args: any;
     try {
       args = JSON.parse(toolArgs);
@@ -114,7 +120,7 @@ export function McpToolsList({ venueId }: McpToolsListProps) {
     if (jobId) setLastRun({ tool: selectedTool.name, jobId });
   };
 
-  const mcpUrl = venue ? `${venue.baseUrl}/mcp` : "";
+  const mcpUrl = `${venue.baseUrl}/mcp`;
 
   const rpcSnippet = (tool: McpTool) =>
     JSON.stringify(
@@ -128,23 +134,8 @@ export function McpToolsList({ venueId }: McpToolsListProps) {
       2
     );
 
-  if (venueStatus !== "ready")
-    return (
-      <ContentLayout>
-        <TopBar venueId={venueId} venueName={descriptor?.metadata.name} />
-        <VenueResolutionState
-          status={venueStatus}
-          error={venueError}
-          icon={McpGlyph}
-          subject="MCP Tools"
-          venueId={venueId}
-        />
-      </ContentLayout>
-    );
-
   return (
-    <ContentLayout>
-      <TopBar venueId={venueId} venueName={venue?.metadata.name} />
+    <>
 
       <div className="flex flex-col gap-6">
         {/* Header */}
@@ -214,7 +205,7 @@ export function McpToolsList({ venueId }: McpToolsListProps) {
                         </AccordionTrigger>
                         <AccordionContent>
                           <div className="flex flex-col gap-3 pb-2">
-                            {venue && <ToolOperation tool={tool} venueId={venue.venueId} />}
+                            <ToolOperation tool={tool} venueId={venue.venueId} />
 
                             {/* Input schema */}
                             {tool.inputSchema && (
@@ -297,7 +288,7 @@ export function McpToolsList({ venueId }: McpToolsListProps) {
               </div>
 
               {/* Inline run result — the job link opens the full output. */}
-              {lastRun && venue && (
+              {lastRun && (
                 <div className="rounded-lg border border-border bg-muted/40 p-3" data-testid="mcp-run-result">
                   <div className="flex items-center gap-2 text-sm font-medium text-foreground">
                     <CheckCircle2 size={15} className="shrink-0 text-primary" /> Run started
@@ -318,7 +309,7 @@ export function McpToolsList({ venueId }: McpToolsListProps) {
           )}
         </SheetContent>
       </Sheet>
-    </ContentLayout>
+    </>
   );
 }
 

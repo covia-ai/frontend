@@ -8,7 +8,6 @@ import {
   type RunStatus,
   type Venue,
 } from "@covia/covia-sdk";
-import { useResolvedVenueContext } from "@/hooks/use-resolved-venue";
 import { resolveOperationByAddress } from "@/lib/operations-catalog";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import { errorMessage, isJobNotFoundError } from "@/lib/errors";
@@ -47,13 +46,12 @@ type MessageTarget = { venue: Venue; jobId: string };
 type MessageDraft = { venue: Venue | undefined; jobId: string; text: string };
 
 export function useExecutionLifecycle({
-  venueId,
+  venue,
   jobId,
 }: {
-  venueId?: string;
+  venue: Venue | undefined;
   jobId: string;
 }) {
-  const { venue } = useResolvedVenueContext(venueId);
   const [lifecycle, setLifecycle] = useState<Lifecycle | null>(null);
   const [resolved, setResolved] = useState<ResolvedOperation | null>(null);
   const [draft, setDraft] = useState<MessageDraft | null>(null);

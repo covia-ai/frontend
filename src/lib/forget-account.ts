@@ -1,3 +1,4 @@
+import { forgetPaletteHistory } from "@/hooks/use-command-palette";
 import { useAuthStore, type VenueAuth } from "@/hooks/use-auth";
 import { useWatchedJobs } from "@/hooks/use-watched-jobs";
 import { useNotificationLog } from "@/hooks/use-notification-log";
@@ -54,6 +55,7 @@ export function forgetAccountOnDevice(venueId: string): string[] {
     entries: state.entries.filter((entry) => !entry.venueId || !affected.has(entry.venueId)),
   }));
   clearOperationDrafts(venueIds);
+  forgetPaletteHistory(venueIds, auth);
   // Cached SDK clients hold the credential in memory until reload.
   forgetVenueInstances(venueIds);
   resetIdentity();

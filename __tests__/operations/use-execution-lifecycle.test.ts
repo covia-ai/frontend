@@ -71,23 +71,12 @@ const mockVenue: any = {
   },
   getAsset: jest.fn(),
 };
-let mockAuth: any = { type: "keypair" };
 let mockResolvedVenue = mockVenue;
-
-jest.mock("@/hooks/use-resolved-venue", () => ({
-  useResolvedVenueContext: () => ({
-    descriptor: mockResolvedVenue,
-    venue: mockResolvedVenue,
-    auth: mockAuth,
-    isAuthenticated: mockAuth !== null,
-  }),
-}));
 
 describe("useExecutionLifecycle", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
-    mockAuth = { type: "keypair" };
     mockResolvedVenue = mockVenue;
   });
 
@@ -101,7 +90,7 @@ describe("useExecutionLifecycle", () => {
     mockVenue.jobs.get.mockImplementation(async (id: string) => ({ metadata: { id, status: "INPUT_REQUIRED" } }));
     mockVenue.jobs.stream.mockImplementation(() => fakeStream().generator);
     const { result, rerender } = renderHook(
-      ({ jobId }) => useExecutionLifecycle({ jobId }),
+      ({ jobId }) => useExecutionLifecycle({ venue: mockResolvedVenue, jobId }),
       { initialProps: { jobId: "job-old" } },
     );
     await waitFor(() => expect(result.current.job?.id).toBe("job-old"));
@@ -130,7 +119,7 @@ describe("useExecutionLifecycle", () => {
     mockVenue.jobs.sendMessage.mockReturnValue(sent.promise);
     mockVenue.jobs.get.mockResolvedValue({ metadata: { id: "job-1", status: "INPUT_REQUIRED" } });
     mockVenue.jobs.stream.mockImplementation(() => fakeStream().generator);
-    const { result } = renderHook(() => useExecutionLifecycle({ jobId: "job-1" }));
+    const { result } = renderHook(() => useExecutionLifecycle({ venue: mockResolvedVenue, jobId: "job-1" }));
     await waitFor(() => expect(result.current.job).toBeDefined());
     act(() => result.current.setMessage("first answer"));
     let send!: Promise<void>;
@@ -148,7 +137,7 @@ describe("useExecutionLifecycle", () => {
     mockVenue.jobs.get.mockImplementation(async (id: string) => ({ metadata: { id, status: "INPUT_REQUIRED" } }));
     mockVenue.jobs.stream.mockImplementation(() => fakeStream().generator);
     const { result, rerender } = renderHook(
-      ({ jobId }) => useExecutionLifecycle({ jobId }),
+      ({ jobId }) => useExecutionLifecycle({ venue: mockResolvedVenue, jobId }),
       { initialProps: { jobId: "job-old" } },
     );
     act(() => result.current.setMessage("old answer"));
@@ -185,7 +174,7 @@ describe("useExecutionLifecycle", () => {
     });
 
     const { result } = renderHook(() =>
-      useExecutionLifecycle({ jobId: "job-1" }),
+      useExecutionLifecycle({ venue: mockResolvedVenue, jobId: "job-1" }),
     );
 
     act(() => {
@@ -219,7 +208,7 @@ describe("useExecutionLifecycle", () => {
     });
 
     const { result } = renderHook(() =>
-      useExecutionLifecycle({ jobId: "job-1" }),
+      useExecutionLifecycle({ venue: mockResolvedVenue, jobId: "job-1" }),
     );
 
     act(() => {
@@ -263,7 +252,7 @@ describe("useExecutionLifecycle", () => {
       });
 
     const { result } = renderHook(() =>
-      useExecutionLifecycle({ jobId: "job-1" }),
+      useExecutionLifecycle({ venue: mockResolvedVenue, jobId: "job-1" }),
     );
 
     await waitFor(() => expect(result.current.job?.status).toBe("STARTED"));
@@ -289,7 +278,7 @@ describe("useExecutionLifecycle", () => {
     mockVenue.jobs.stream.mockImplementation(() => fakeStream().generator);
 
     const { result, rerender } = renderHook(
-      ({ jobId }) => useExecutionLifecycle({ jobId }),
+      ({ jobId }) => useExecutionLifecycle({ venue: mockResolvedVenue, jobId }),
       { initialProps: { jobId: "job-old" } },
     );
     rerender({ jobId: "job-new" });
@@ -319,7 +308,7 @@ describe("useExecutionLifecycle", () => {
     mockVenue.jobs.get.mockReturnValue(initial.promise);
 
     const { result } = renderHook(() =>
-      useExecutionLifecycle({ jobId: "job-stream" }),
+      useExecutionLifecycle({ venue: mockResolvedVenue, jobId: "job-stream" }),
     );
 
     act(() => {
@@ -349,7 +338,7 @@ describe("useExecutionLifecycle", () => {
     );
 
     const { result } = renderHook(() =>
-      useExecutionLifecycle({ jobId: "job-gone" }),
+      useExecutionLifecycle({ venue: mockResolvedVenue, jobId: "job-gone" }),
     );
     await waitFor(() => expect(result.current.notFound).toBe(true));
     const reads = mockVenue.jobs.get.mock.calls.length;
@@ -368,7 +357,7 @@ describe("useExecutionLifecycle", () => {
     });
 
     const { result, unmount } = renderHook(() =>
-      useExecutionLifecycle({ jobId: "job-1" }),
+      useExecutionLifecycle({ venue: mockResolvedVenue, jobId: "job-1" }),
     );
     await waitFor(() => expect(result.current.job?.status).toBe("PAUSED"));
     const { signal } = mockVenue.jobs.stream.mock.calls[0][1];

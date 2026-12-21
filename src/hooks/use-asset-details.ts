@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { assetHash, didUrl, Namespace, type Asset, type Venue } from "@covia/covia-sdk";
 import { useLatestQuery } from "@/hooks/use-latest-query";
-import { isNotFoundError } from "@/lib/errors";
+import { errorMessage, isNotFoundError } from "@/lib/errors";
 
 // GET /api/v1/assets/<id> only resolves the fully DID-qualified form — a
 // bare hash or a bare "a/<hash>" both 404 on live venues, even though a
@@ -22,22 +22,35 @@ export function useAssetDetails(
   venue: Venue | null | undefined,
   assetId: string,
 ) {
-  const {
-    data: asset,
-    loading,
-    error,
-    run,
-    reset,
-  } = useLatestQuery<Asset | null>(null, { initialLoading: true });
+  const { data, run, invalidate } = useLatestQuery<{
+    venue: Venue;
+    assetId: string;
+    asset: Asset | null;
+    error: string | null;
+  } | null>(null);
 
   useEffect(() => {
     if (!venue || !assetId) {
-      reset();
+      invalidate();
       return;
     }
-    void run(() => venue.getAsset(qualifyAssetId(venue, assetId)), { clear: true });
-  }, [assetId, reset, run, venue]);
+    void run(async () => {
+      try {
+        const asset = await venue.getAsset(qualifyAssetId(venue, assetId));
+        return { venue, assetId, asset, error: null };
+      } catch (cause) {
+        return { venue, assetId, asset: null, error: errorMessage(cause) };
+      }
+    });
+  }, [assetId, invalidate, run, venue]);
 
+  const current = data && data.venue === venue && data.assetId === assetId ? data : null;
+  const error = current?.error ?? null;
   const notFound = isNotFoundError(error);
-  return { asset, loading, error: notFound ? null : error, notFound };
+  return {
+    asset: current?.asset ?? null,
+    loading: !!venue && !!assetId && !current,
+    error: notFound ? null : error,
+    notFound,
+  };
 }

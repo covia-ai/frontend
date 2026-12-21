@@ -81,7 +81,7 @@ describe("fetchVenueItems", () => {
     expect(failed).toBe(false);
     expect(items).toHaveLength(6);
     // Operations are filtered on the venue, not shipped and discarded (#420).
-    expect(venue.listAssets).toHaveBeenCalledWith({ expand: "metadata", kind: "data" });
+    expect(venue.listAssets).toHaveBeenCalledWith({ expand: "metadata", kind: "data", offset: 0, limit: 1000 });
 
     const asset = items.find((i) => i.kind === "asset")!;
     expect(asset).toMatchObject({
@@ -89,7 +89,7 @@ describe("fetchVenueItems", () => {
       title: "My Asset",
       venueId: descriptor.venueId,
       venueName: "Test Venue",
-      href: `/venues/${encodeURIComponent(descriptor.venueId)}/assets/${encodeURIComponent("a/hash1")}`,
+      href: `/venues/${encodeURIComponent(descriptor.venueId)}/assets/hash1`,
       requiresVenueSwitch: false,
     });
 
@@ -110,7 +110,7 @@ describe("fetchVenueItems", () => {
     });
 
     const skill = items.find((i) => i.kind === "skill")!;
-    expect(skill).toMatchObject({ id: "s1", title: "My Skill", href: "/agents/skills" });
+    expect(skill).toMatchObject({ id: "s1", title: "My Skill", href: "/agents/skills", requiresVenueSwitch: true });
 
     const hitl = items.find((i) => i.kind === "hitl")!;
     expect(hitl).toMatchObject({

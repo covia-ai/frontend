@@ -4,15 +4,13 @@ import { useMemo, useState } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Asset, Operation }from "@covia/covia-sdk";
 import { useResolvedVenueContext } from "@/hooks/use-resolved-venue";
-import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { TopBar } from "./admin-panel/TopBar";
+import { VenuePage } from "@/components/VenuePage";
 import { Spinner } from '@/components/ui/shadcn-io/spinner';
 import { OperationCard } from "./OperationCard";
 import { adapterLook } from "./operation-display";
-import { Button } from "@/components/ui/button";
+import { CatalogGrid, CatalogSearch } from "@/components/Catalog";
 import { cn } from "@/lib/utils";
-import { PlayCircle, Search } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { PlayCircle } from "lucide-react";
 import { listCatalogOperations } from "@/lib/operations-catalog";
 import { useVenueRead } from "@/hooks/use-venue-read";
 import { useMcpExposure } from "@/hooks/use-mcp-exposure";
@@ -23,7 +21,6 @@ const OPS_GRID_CLASS =
 import { FiltersSheet } from "./FiltersSheet";
 import { ListToolbar } from "./ListToolbar";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { VenueResolutionState } from "@/components/VenueResolutionState";
 import { useInfiniteWindow } from "@/hooks/use-pagination";
 
 // How many cards to reveal per infinite-scroll step. Operation cards are tall
@@ -53,12 +50,11 @@ export function OperationsList({ venueId }: OperationsListProps = {}) {
 
   const resolvedVenue = useResolvedVenueContext(venueId);
   const {
-    descriptor: venueObj,
     venue,
     auth,
     isAuthenticated,
   } = resolvedVenue;
-  const venueStatus = resolvedVenue.status ?? (venue ? "ready" : "absent");
+  const venueStatus = resolvedVenue.status;
 
   const handleSearchChange = (value: string) => {
     setSearchInput(value);
@@ -177,30 +173,14 @@ export function OperationsList({ venueId }: OperationsListProps = {}) {
   // in memory (one catalog read per venue), so growing the window is a pure
   // client-side slice: no refetch, and search/filter always apply to the
   // complete list, not just a loaded window.
-  const { visibleItems, hasMore, loadMore, sentinelRef } = useInfiniteWindow(
+  const page = useInfiniteWindow(
     filteredAssets,
     `${searchInput} ${selectedTags.join(" ")}`,
     BATCH_SIZE,
   );
 
-  if (venueStatus !== "ready") {
-     return (
-      <ContentLayout>
-        <TopBar venueId={venueId} venueName={venueObj?.metadata.name} />
-        <VenueResolutionState
-          status={venueStatus}
-          error={resolvedVenue.error}
-          icon={PlayCircle}
-          subject="Operations"
-          venueId={venueId}
-        />
-      </ContentLayout>
-     )
-  }
-
   return (
-    <ContentLayout>
-      <TopBar venueId={venueId} venueName={venueObj?.metadata.name}/>
+    <VenuePage resolution={resolvedVenue} venueId={venueId} icon={PlayCircle} subject="Operations">
       <div className="flex flex-col items-center justify-center">
         {!isLoading && assetsMetadata.length > 0 && (
           <div
@@ -224,15 +204,7 @@ export function OperationsList({ venueId }: OperationsListProps = {}) {
           className="mt-4"
           actions={
             <>
-              <div className="relative w-full sm:w-64">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder="Type keyword to search…"
-                  value={searchInput}
-                  onChange={(e) => handleSearchChange(e.target.value)}
-                  className="pl-8"
-                />
-              </div>
+              <CatalogSearch value={searchInput} onChange={handleSearchChange} />
               <FiltersSheet
                 title="Filter Operations"
                 description="Narrow down operations by tag."
@@ -243,7 +215,7 @@ export function OperationsList({ venueId }: OperationsListProps = {}) {
               />
             </>
           }
-          summary={!isLoading && `Showing ${visibleItems.length} of ${filteredAssets.length}`}
+          summary={!isLoading && `Showing ${page.visibleItems.length} of ${filteredAssets.length}`}
         />
 
         {!isLoading && adapterFacets.length > 0 && (
@@ -278,7 +250,7 @@ export function OperationsList({ venueId }: OperationsListProps = {}) {
                 +{hiddenAdapterCount} more
               </button>
             )}
-</div>
+          </div>
         )}
 
         {loadError && <ErrorDisplay error={loadError} className="mb-4 w-full" />}
@@ -288,41 +260,19 @@ export function OperationsList({ venueId }: OperationsListProps = {}) {
             <Spinner variant="ellipsis" className="text-primary" size={64}/>
           </div>
         ) : (
-          <>
-            <div className={cn(OPS_GRID_CLASS, "mt-5")}>
-              {visibleItems.map((asset) => (
-                <OperationCard
-                  key={asset.id}
-                  asset={asset}
-                  venue={venue ?? undefined}
-                  scoped={!!venueId}
-                  mcpTool={mcpTools.get(asset.id)}
-                />
-              ))}
-            </div>
-
-            {/* Infinite scroll: reaching here reveals the next batch of cards.
-                The sentinel drives it automatically; the button is a manual
-                fallback (and covers environments without IntersectionObserver). */}
-            <div className="flex w-full items-center justify-center py-6">
-              {hasMore ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="gap-2 text-muted-foreground"
-                  onClick={loadMore}
-                >
-                  Load more operations
-                </Button>
-              ) : filteredAssets.length > 0 ? (
-                <span className="text-xs text-muted-foreground">End of results</span>
-              ) : null}
-              <div ref={sentinelRef} className="h-px w-px" aria-hidden />
-            </div>
-          </>
+          <CatalogGrid page={page} className={cn(OPS_GRID_CLASS, "mt-5")} moreLabel="Load more operations">
+            {page.visibleItems.map((asset) => (
+              <OperationCard
+                key={asset.id}
+                asset={asset}
+                venue={venue}
+                scoped={!!venueId}
+                mcpTool={mcpTools.get(asset.id)}
+              />
+            ))}
+          </CatalogGrid>
         )}
       </div>
-
-    </ContentLayout>
+    </VenuePage>
   );
 }

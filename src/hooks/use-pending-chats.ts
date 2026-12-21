@@ -17,6 +17,7 @@ export type PendingChat = {
   // Stable identity: the session id is filled in later, so callers need
   // something that survives that update to clear the right record.
   id: number;
+  scope: number;
   agentId: string;
   // Null until the venue mints one server-side, which it only does once the
   // send lands. A null-session chat is echoed on whichever session of that

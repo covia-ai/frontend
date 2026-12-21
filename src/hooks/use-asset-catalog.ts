@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { DataAsset, Venue } from "@covia/covia-sdk";
 import { useResolvedVenueContext } from "@/hooks/use-resolved-venue";
 import { usePinnedAssets } from "@/hooks/use-pinned-assets";
+import { errorMessage } from "@/lib/errors";
 import { useLatestQuery } from "@/hooks/use-latest-query";
 import { useInfiniteWindow } from "@/hooks/use-pagination";
 
@@ -12,6 +13,8 @@ import { useInfiniteWindow } from "@/hooks/use-pagination";
 // refetch. Mirrors OperationsList / JobList so every catalogue in the app
 // scrolls the same way rather than paging.
 const BATCH_SIZE = 24;
+const EMPTY_ASSETS: DataAsset[] = [];
+const EMPTY_TAGS: string[] = [];
 
 interface UseAssetCatalogArgs {
   /** Venue to resolve; omit to use the globally-selected venue (My Artifacts). */
@@ -39,35 +42,43 @@ export function useAssetCatalog({
   venueId,
   fetchAssets,
   initialSearch = "",
-  selectedTags = [],
+  selectedTags = EMPTY_TAGS,
 }: UseAssetCatalogArgs) {
-  const {
-    data: assets,
-    loading: isLoading,
-    error: loadError,
-    run,
-    reset,
-    invalidate,
-  } = useLatestQuery<DataAsset[]>([], { initialLoading: true });
+  const { data, loading, run, invalidate } = useLatestQuery<{
+    venue: Venue;
+    assets: DataAsset[];
+    error: string | null;
+  } | null>(null);
 
   const [searchInput, setSearchInput] = useState(initialSearch);
 
   const resolvedVenue = useResolvedVenueContext(venueId);
   const { descriptor: venueObj, venue } = resolvedVenue;
-  const venueStatus = resolvedVenue.status ?? (venue ? "ready" : "absent");
-
-  const load = useCallback(() => {
-    if (!venue || venueStatus !== "ready") {
-      reset();
-      return Promise.resolve();
-    }
-    return run((publish) => fetchAssets(venue, publish), { clear: true });
-  }, [venue, venueStatus, reset, run, fetchAssets]);
+  const venueStatus = resolvedVenue.status;
 
   useEffect(() => {
-    void load();
-    return invalidate;
-  }, [load, invalidate]);
+    if (!venue || venueStatus !== "ready") {
+      invalidate();
+      return;
+    }
+    void run(async (publish) => {
+      let assets = EMPTY_ASSETS;
+      try {
+        assets = await fetchAssets(venue, (partial) => {
+          assets = partial;
+          publish({ venue, assets, error: null });
+        });
+        return { venue, assets, error: null };
+      } catch (cause) {
+        return { venue, assets, error: errorMessage(cause) };
+      }
+    });
+  }, [venue, venueStatus, fetchAssets, run, invalidate]);
+
+  const current = data && data.venue === venue && venueStatus === "ready" ? data : null;
+  const assets = current?.assets ?? EMPTY_ASSETS;
+  const isLoading = venueStatus === "ready" && (loading || !current);
+  const loadError = current?.error ?? null;
 
   const pinnedRecords = usePinnedAssets((s) => s.pinned);
   const pinnedIds = useMemo(() => {
@@ -76,8 +87,6 @@ export function useAssetCatalog({
     return new Set(pinnedRecords.filter((p) => p.venueId === id).map((p) => p.assetId));
   }, [pinnedRecords, venueObj?.venueId]);
 
-  // A stable primitive key for the tag list (order-sensitive) so the memo and
-  // the window reset only when the actual selection changes.
   const tagKey = JSON.stringify(selectedTags);
   const filteredAssets = useMemo(() => {
     const term = searchInput.trim().toLowerCase();
@@ -95,13 +104,11 @@ export function useAssetCatalog({
     if (pinnedIds.size === 0) return filtered;
     // Stable sort: pinned assets surface first, unpinned keep their relative order.
     return [...filtered].sort((a, b) => Number(pinnedIds.has(b.id)) - Number(pinnedIds.has(a.id)));
-    // selectedTags is captured via the stable tagKey dep.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assets, searchInput, tagKey, pinnedIds]);
+  }, [assets, searchInput, selectedTags, pinnedIds]);
 
   // Infinite scroll over the filtered cards: growing the window is a
   // client-side slice, and search/filter always apply to the full list.
-  const { visibleItems, hasMore, loadMore, sentinelRef } = useInfiniteWindow(
+  const page = useInfiniteWindow(
     filteredAssets,
     `${searchInput} ${tagKey}`,
     BATCH_SIZE,
@@ -118,9 +125,6 @@ export function useAssetCatalog({
     searchInput,
     setSearchInput,
     filteredAssets,
-    visibleItems,
-    hasMore,
-    loadMore,
-    sentinelRef,
+    page,
   };
 }

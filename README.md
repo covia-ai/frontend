@@ -62,6 +62,39 @@ venue at covia 0.10.0 or later.
 
 No NextAuth secret or Google/GitHub credentials are required by this project.
 
+## Frontend patterns
+
+- `ContentLayout` owns the top bar. Compose `SectionPage` for a standard
+  heading and optional introduction. Keep navigation out of reusable content
+  so a drawer can render the same detail as a full page.
+- Resolve the venue once at the page boundary with `useResolvedVenueContext`.
+  Pass the resolution to `VenuePage` and pass its SDK client to children.
+  Reads in children mount only when the venue is ready. For page-level reads
+  such as breadcrumb titles, use `readyVenue(resolution)` to withhold a
+  cached client while access is blocked.
+- Public and venue-scoped routes share each resource viewer. `DetailPage`
+  sends a confirmed public miss back to its list and keeps scoped misses
+  in place. Route parameters are decoded once at the route boundary.
+- Catalogs compose `CatalogSearch` and `CatalogGrid` with their own filters,
+  cards and empty states. Pass the window from `useInfiniteWindow` to the grid.
+  A progressive read supplies a pending label until the venue finishes.
+- Treat the SDK `Venue` instance as the identity of a connection. An account
+  switch can change that instance without changing the venue ID. Key caches
+  by the instance and use `venueScope(venue)` for React keys and in-memory
+  queues. Scope numbers are local to the current runtime. Never persist them
+  or use credentials as identifiers.
+- Use `useVenueRead` for a single venue read. For multi-input queries, keep
+  the client and resource identifier with the result and compare both during
+  render. Test switching accounts while the next read is still pending.
+- Use `listCatalogAssets` for expanded venue listings or `readAssetPages`
+  for progressive results and personal artifacts. Advance by the number of
+  entries received before filtering. Catalog reads must never create jobs.
+- Use `useSecretNames` for lists, badges and pickers. It shares in-flight
+  reads per client. Call `invalidateSecretNames(venue)` after a mutation so
+  mounted consumers refresh together. Only names are shared.
+- Use `TableHead` for column headings and `SortableTableHead` for sortable
+  columns. Give expandable rows a native button with `aria-expanded`.
+
 ## Checks
 
 ```bash
