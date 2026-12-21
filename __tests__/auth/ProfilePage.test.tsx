@@ -8,15 +8,28 @@ jest.mock('@/components/admin-panel/TopBar', () => ({
 }));
 
 const PRIV_HEX = 'a'.repeat(64);
+const mockKeyAuth = {
+  type: 'keypair',
+  privateKeyHex: PRIV_HEX,
+  did: 'did:key:z6MkTest',
+};
+// Signed in and hydrated by default; the redirect tests change these and
+// must reset them.
+let mockAuth: typeof mockKeyAuth | null = mockKeyAuth;
+let mockHydrated = true;
+let mockAuthState = { authMap: {}, accountsMap: {}, deviceKeys: [] as string[] };
 jest.mock('@/hooks/use-auth', () => ({
-  useCurrentAuth: () => ({
-    type: 'keypair',
-    privateKeyHex: PRIV_HEX,
-    did: 'did:key:z6MkTest',
-  }),
+  useCurrentAuth: () => mockAuth,
+  useAuthHydrated: () => mockHydrated,
   // The page's hasAnyAccount selector runs against this minimal state.
-  useAuthStore: (selector: (state: unknown) => unknown) =>
-    selector({ authMap: {}, accountsMap: {}, deviceKeys: [] }),
+  useAuthStore: (selector: (state: unknown) => unknown) => selector(mockAuthState),
+}));
+const mockReplace = jest.fn();
+const mockPush = jest.fn();
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: mockReplace, push: mockPush }),
+  usePathname: () => '/profile',
+  useSearchParams: () => ({ get: jest.fn() }),
 }));
 // Null by default (sections needing a venue stay hidden); individual tests
 // install a venue and must reset it.
@@ -89,5 +102,40 @@ describe('ProfilePage private key', () => {
     } finally {
       mockVenue = null;
     }
+  });
+});
+
+describe('ProfilePage sign-up redirect', () => {
+  afterEach(() => {
+    mockAuth = mockKeyAuth;
+    mockHydrated = true;
+    mockAuthState = { authMap: {}, accountsMap: {}, deviceKeys: [] };
+    mockReplace.mockClear();
+    mockPush.mockClear();
+  });
+
+  it('does not redirect while the auth store is still hydrating (#614)', () => {
+    mockAuth = null;
+    mockHydrated = false;
+    render(<ProfilePage />);
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('stays once hydration restores a saved key', () => {
+    mockAuth = null;
+    mockHydrated = false;
+    const { rerender } = render(<ProfilePage />);
+    mockHydrated = true;
+    mockAuthState = { authMap: {}, accountsMap: {}, deviceKeys: [PRIV_HEX] };
+    rerender(<ProfilePage />);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('replaces the route with sign-up when hydrated with no account', () => {
+    mockAuth = null;
+    render(<ProfilePage />);
+    expect(mockReplace).toHaveBeenCalledWith('/signUp');
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });
