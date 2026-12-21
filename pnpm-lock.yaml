@@ -31,8 +31,8 @@ importers:
   .:
     dependencies:
       '@covia/covia-sdk':
-        specifier: ^1.32.0
-        version: 1.32.0
+        specifier: ^1.33.0
+        version: 1.33.0
       '@cyntler/react-doc-viewer':
         specifier: ^1.17.1
         version: 1.17.1(@types/react@19.3.3)(css-to-react-native@3.2.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -439,8 +439,8 @@ packages:
   '@bcoe/v8-coverage@0.2.3':
     resolution: {integrity: sha512-0hYQ8SB4Db5zvZB4axdMHGwEaQjkZzFjQiN9LVYvIFB2nSUHW9tYpxWriPrWDASIxiaXax83REcLxuSdnGPZtw==}
 
-  '@covia/covia-sdk@1.32.0':
-    resolution: {integrity: sha512-s7cIWXvRJGX8oS+h1yv6+KcdZm9tCuCTzOTjYe7EDGsxBDf3O9P6vldtt2Pmr/eNW4MUhytqjzLYBONA+Gx99Q==}
+  '@covia/covia-sdk@1.33.0':
+    resolution: {integrity: sha512-oqyEeIdklIR31yLZ8R+iETK/Pm7AwvDGgewpIZvtg5EbKFcsSdFvegR2D0T4esXKMqxzJHoZ2Ri7Bn3SkZDelA==}
     engines: {node: '>=18'}
 
   '@cspotcode/source-map-support@0.8.1':
@@ -5321,7 +5321,7 @@ snapshots:
 
   '@bcoe/v8-coverage@0.2.3': {}
 
-  '@covia/covia-sdk@1.32.0':
+  '@covia/covia-sdk@1.33.0':
     dependencies:
       '@noble/ed25519': 3.2.0
       '@noble/hashes': 2.4.0
