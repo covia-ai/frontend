@@ -19,11 +19,15 @@ const catalog = {
 };
 
 test.describe("operations catalog", () => {
-  test("lists the venue's operations", async ({ page, venue }) => {
+  test("lists and filters the venue's operations", async ({ page, venue }) => {
     venue.setValues(catalog);
     await page.goto("/operations");
 
     await expect(page.getByText("v/ops/json/assoc")).toBeVisible();
+    await expect(page.getByText("v/ops/test/flags")).toBeVisible();
+
+    await page.getByRole("textbox", { name: "Search catalog" }).fill("flags");
+    await expect(page.getByText("v/ops/json/assoc")).toHaveCount(0);
     await expect(page.getByText("v/ops/test/flags")).toBeVisible();
   });
 

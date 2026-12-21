@@ -14,7 +14,7 @@ test.describe("real venue: connection and catalog", () => {
 
     // The list pages 24 at a time; search narrows it to the one we want.
     await page.goto("/operations");
-    await page.getByRole("textbox", { name: "Type keyword to search…" }).fill("echo");
+    await page.getByRole("textbox", { name: "Search catalog" }).fill("echo");
     await expect(page.getByText("v/test/ops/echo", { exact: true })).toBeVisible();
   });
 
