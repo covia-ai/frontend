@@ -214,7 +214,7 @@ export function ExecutionViewer({
             </Panel>
             {failed ? (
               <Panel icon={FileOutput} title="Error" tone="error">
-                {job.error ? <ErrorDisplay error={job.error} /> : <span className="text-sm text-muted-foreground">No error detail was recorded.</span>}
+                {job.error ? <ErrorDisplay error={job.error} errorCode={job.errorCode} info={job.info} /> : <span className="text-sm text-muted-foreground">No error detail was recorded.</span>}
               </Panel>
             ) : (
               <Panel icon={FileOutput} title="Output">

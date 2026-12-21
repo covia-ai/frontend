@@ -4,6 +4,7 @@ import { jobFailure, notifyError, notifyWarning } from "@/lib/notify";
 import { gtmEvent } from "@/lib/utils";
 import type { AgentLiveActivity } from "@/hooks/use-agent-live-events";
 import { normalizeCoviaId } from "@/lib/covia-ids";
+import { explainFailure } from "@/lib/failure-codes";
 
 export const AGENT_CHAT_SLOW_AFTER_MS = 30_000;
 
@@ -108,9 +109,17 @@ function friendlySendFailure(reason: unknown): unknown {
     : reason;
 }
 
+/** Why a send failed, for the user: a known failure code (covia 0.13) names
+ *  it exactly, such as a message the model's provider declined; otherwise the
+ *  venue's own reason, with known raw rejections reworded. */
+function sendFailureReason(error: unknown, venueId?: string): unknown {
+  const explained = explainFailure(error);
+  return explained ? new Error(explained) : friendlySendFailure(jobFailure(error, venueId).reason);
+}
+
 /** One line for the transcript's failed-message row: why the send failed. */
 export function describeSendFailure(error: unknown, venueId?: string): string {
-  return errorMessage(friendlySendFailure(jobFailure(error, venueId).reason));
+  return errorMessage(sendFailureReason(error, venueId));
 }
 
 type DispatchAgentMessageOptions = {
@@ -176,8 +185,8 @@ export async function dispatchAgentMessage({
     return result;
   } catch (error: unknown) {
     gtmEvent.sendAgentMessageFailed(agentId, errorMessage(error));
-    const { reason, jobHref } = jobFailure(error, venueId);
-    notifyError("Unable to send message", friendlySendFailure(reason), venueBaseUrl, jobHref);
+    const { jobHref } = jobFailure(error, venueId);
+    notifyError("Unable to send message", sendFailureReason(error, venueId), venueBaseUrl, jobHref);
     throw error;
   } finally {
     clearTimeout(slowTimer);
