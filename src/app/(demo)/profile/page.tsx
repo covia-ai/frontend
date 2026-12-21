@@ -11,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Copy, Check, ChevronRight, KeyRound, Globe, ExternalLink, Eye, EyeOff } from "lucide-react";
 import { DidDisplay } from "@/components/DidDisplay";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useCurrentAuth, useAuthStore } from "@/hooks/use-auth";
+import { useAuthHydrated, useCurrentAuth, useAuthStore } from "@/hooks/use-auth";
 import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
 import { useVenueRead } from "@/hooks/use-venue-read";
 import { Ed25519Auth, type DIDDocument } from "@covia/covia-sdk";
@@ -95,11 +95,13 @@ export default function ProfilePage() {
     load: (target) => target.didDocument(),
   });
 
+  const authHydrated = useAuthHydrated();
   useEffect(() => {
-    if (!auth && !hasAnyAccount) {
-      router.push("/signUp");
+    // Before hydration the store is empty even for a signed-in user (#614).
+    if (authHydrated && !auth && !hasAnyAccount) {
+      router.replace("/signUp");
     }
-  }, [auth, hasAnyAccount, router]);
+  }, [authHydrated, auth, hasAnyAccount, router]);
 
   const publicKeyHex = useMemo(() => {
     if (!auth || auth.type !== "keypair") return null;

@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import { act, renderHook } from "@testing-library/react";
-import { useAuthStore, useCurrentAuth } from "@/hooks/use-auth";
+import { useAuthHydrated, useAuthStore, useCurrentAuth } from "@/hooks/use-auth";
 import { useVenues } from "@/hooks/use-venues";
 
 const MOCK_HEX = "0101010101010101010101010101010101010101010101010101010101010101";
@@ -278,5 +278,24 @@ describe("useAuthStore", () => {
     expect(result.current).toMatchObject({ did: "did:a", type: "bearer" });
     act(() => useVenues.getState().selectVenue(VENUE_B));
     expect(result.current).toMatchObject({ did: "did:b", type: "keypair" });
+  });
+});
+
+// An empty store means "not loaded yet" until persist finishes (#614).
+describe("useAuthHydrated", () => {
+  it("reports false until persist finishes, then true", async () => {
+    let hydrated = false;
+    const hasHydrated = jest
+      .spyOn(useAuthStore.persist, "hasHydrated")
+      .mockImplementation(() => hydrated);
+    try {
+      const { result } = renderHook(() => useAuthHydrated());
+      expect(result.current).toBe(false);
+      hydrated = true;
+      await act(() => useAuthStore.persist.rehydrate());
+      expect(result.current).toBe(true);
+    } finally {
+      hasHydrated.mockRestore();
+    }
   });
 });
