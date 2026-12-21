@@ -7,7 +7,8 @@ jest.mock("@/lib/utils", () => ({
   },
 }));
 
-import { AGENT_CHAT_OPERATION, dispatchAgentMessage, sendAgentChat } from "@/lib/agent-chat";
+import { ErrorCodes, JobFailedError, RunStatus } from "@covia/covia-sdk";
+import { AGENT_CHAT_OPERATION, describeSendFailure, dispatchAgentMessage, sendAgentChat } from "@/lib/agent-chat";
 import { jobFailure, notifyError, notifyWarning } from "@/lib/notify";
 import { gtmEvent } from "@/lib/utils";
 
@@ -287,3 +288,36 @@ async function waitFor(check: () => void, tries = 50): Promise<void> {
     }
   }
 }
+
+describe("coded send failures (covia 0.13)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    notifyMock.jobFailure.mockImplementation((error: unknown) => ({ reason: error, jobHref: "/jobs/failed" }));
+  });
+
+  const declined = () => new JobFailedError({
+    id: "0x1", status: RunStatus.FAILED, error: "Provider refused",
+    errorCode: ErrorCodes.MODEL_DECLINED, info: { provider: "openai", model: "gpt-x", category: "safety" },
+  });
+
+  it("a declined message is explained in the toast, still linked to its job", async () => {
+    await expect(dispatchAgentMessage({ ...common, text: "hi", send: () => Promise.reject(declined()) }))
+      .rejects.toBeInstanceOf(JobFailedError);
+    const [title, reason, target, jobHref] = jest.mocked(notifyError).mock.calls[0];
+    expect(title).toBe("Unable to send message");
+    expect((reason as Error).message).toMatch(/declined.*openai \(gpt-x\).*safety/is);
+    expect(target).toBe(common.venueBaseUrl);
+    expect(jobHref).toBe("/jobs/failed");
+  });
+
+  it("describeSendFailure explains known codes and keeps the venue's reason otherwise", () => {
+    notifyMock.jobFailure.mockImplementation((error: unknown) => ({
+      reason: error instanceof JobFailedError ? new Error(String(error.jobData.error)) : error,
+      jobHref: undefined,
+    }));
+    expect(describeSendFailure(declined())).toMatch(/declined/i);
+    const unknownSession = new JobFailedError({ id: "0x2", error: "Unknown sessionId", errorCode: ErrorCodes.AGENT_UNKNOWN_SESSION });
+    expect(describeSendFailure(unknownSession)).toMatch(/new chat/i);
+    expect(describeSendFailure(new JobFailedError({ id: "0x3", error: "boom" }))).toBe("boom");
+  });
+});
