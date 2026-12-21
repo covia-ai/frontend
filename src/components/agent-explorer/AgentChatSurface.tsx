@@ -14,6 +14,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { AgentConversation } from "@/components/AgentConversation";
+import { SessionModelPicker } from "@/components/agent-explorer/SessionModelPicker";
+import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
 import type { AgentExplorerController } from "@/hooks/use-agent-explorer";
 import type { Session } from "@/config/types";
 import { defaultSessionTitle, formatSessionLabel } from "@/lib/agent-sessions";
@@ -43,11 +45,14 @@ export function AgentChatSurface({ controller }: { controller: AgentExplorerCont
     retrySend,
     editFailedSend,
     renameSession,
+    sessionModel,
+    setSessionModel,
     startNewChat,
     selectSession,
     send,
     stopWaiting,
   } = controller;
+  const venue = useAuthenticatedVenue();
 
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   // The rename editor belongs to the session it was opened on, so a session
@@ -173,16 +178,23 @@ export function AgentChatSurface({ controller }: { controller: AgentExplorerCont
                 <TooltipContent>Name this session</TooltipContent>
               </Tooltip>
             )}
-            <Button
-              data-testid="new-session"
-              variant="outline"
-              size="sm"
-              className="ml-auto"
-              onClick={startNewChat}
-              disabled={!hasChatSession}
-            >
-              <Plus size={14} className="mr-1" /> New session
-            </Button>
+            <div className="ml-auto flex items-center gap-2">
+              <SessionModelPicker
+                venue={venue}
+                agentConfig={selectedAgentDetail.config}
+                value={sessionModel}
+                onChange={setSessionModel}
+              />
+              <Button
+                data-testid="new-session"
+                variant="outline"
+                size="sm"
+                onClick={startNewChat}
+                disabled={!hasChatSession}
+              >
+                <Plus size={14} className="mr-1" /> New session
+              </Button>
+            </div>
           </>
         )}
       </div>

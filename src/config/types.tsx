@@ -40,4 +40,6 @@ export interface Session {
    conversation: SessionMessage[];
    /** Free-form human-facing title, venue-persisted (AGENT_SESSIONS.md §4.3). */
    title?: string;
+   /** This session's own model, when it overrides the agent's (covia 0.13). */
+   model?: string;
 }

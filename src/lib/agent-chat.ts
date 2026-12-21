@@ -1,4 +1,4 @@
-import { AgentStatus, type Venue } from "@covia/covia-sdk";
+import { AgentStatus, type AgentSessionSettings, type Venue } from "@covia/covia-sdk";
 import { errorMessage } from "@/lib/errors";
 import { jobFailure, notifyError, notifyWarning } from "@/lib/notify";
 import { gtmEvent } from "@/lib/utils";
@@ -28,6 +28,9 @@ type SendAgentChatOptions = {
    *  handed over once the one before it has been accepted, never after waiting
    *  for its reply. */
   queue?: string;
+  /** Settings for the session a new chat starts (covia 0.13); left out when
+   *  the message joins an existing session, whose settings are its own. */
+  sessionConfig?: AgentSessionSettings;
   /** The chat's job, as soon as the venue has it. */
   onJob?: (jobId: string) => void;
   /** A new chat's session, as soon as the venue has accepted the message:
@@ -46,7 +49,7 @@ type SendAgentChatOptions = {
  */
 export async function sendAgentChat(
   venue: ChatSendVenue,
-  { agentId, message, sessionId, queue, onJob, onSession }: SendAgentChatOptions,
+  { agentId, message, sessionId, sessionConfig, queue, onJob, onSession }: SendAgentChatOptions,
 ): Promise<AgentChatResult> {
   // Accepted: the venue has the chat's job and, for a new chat, its session.
   const accept = async () => {
@@ -55,6 +58,7 @@ export async function sendAgentChat(
       agentId,
       message,
       ...(target ? { sessionId: target } : {}),
+      ...(!target && sessionConfig ? { sessionConfig } : {}),
     });
     onJob?.(job.id);
     if (!target) {

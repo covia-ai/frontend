@@ -64,6 +64,8 @@ function controller(overrides: Record<string, unknown> = {}) {
     deleteAgent: jest.fn(),
     updateAgentConfig: jest.fn().mockResolvedValue(true),
     renameSession: jest.fn(),
+    sessionModel: null,
+    setSessionModel: jest.fn(),
     startNewChat: jest.fn(),
     selectSession: jest.fn(),
     send: jest.fn(),

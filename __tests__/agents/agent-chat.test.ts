@@ -201,6 +201,26 @@ describe("sendAgentChat", () => {
     expect(onSession).not.toHaveBeenCalled();
   });
 
+  it("sends session settings with a message that starts a session", async () => {
+    const venue = venueFor({ sessionId: "s-new", response: "ok" });
+    await sendAgentChat(venue as never, {
+      agentId: "a1", message: "hi", sessionConfig: { model: "gpt-x" },
+    });
+    expect(venue.operations.invoke).toHaveBeenCalledWith(AGENT_CHAT_OPERATION, {
+      agentId: "a1", message: "hi", sessionConfig: { model: "gpt-x" },
+    });
+  });
+
+  it("leaves session settings out when the message joins a session", async () => {
+    const venue = venueFor({ sessionId: "s-1", response: "ok" });
+    await sendAgentChat(venue as never, {
+      agentId: "a1", message: "hi", sessionId: () => "s-1", sessionConfig: { model: "gpt-x" },
+    });
+    expect(venue.operations.invoke).toHaveBeenCalledWith(AGENT_CHAT_OPERATION, {
+      agentId: "a1", message: "hi", sessionId: "s-1",
+    });
+  });
+
   it("still returns the reply when the job read fails or names no session", async () => {
     const venue = venueFor({ sessionId: "s-new", response: "ok" });
     venue.jobs.get.mockRejectedValue(new Error("blip"));
