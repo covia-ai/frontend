@@ -76,7 +76,7 @@ export function OperationRunResult({ jobId, venue, jobHref }: OperationRunResult
       </div>
 
       {job.status === RunStatus.FAILED && job.error ? (
-        <ErrorDisplay error={job.error} />
+        <ErrorDisplay error={job.error} errorCode={job.errorCode} info={job.info} />
       ) : (
         <ExecutionDataTable value={job.output} schema={operationSchema?.output} direction="output" />
       )}

@@ -31,6 +31,12 @@ type VenueOverview = {
   adapters: number;
   users: number;
   jobs: number;
+  /** Platform version, e.g. "0.13.0". */
+  version?: string;
+  /** State schema version (covia#790); absent before covia 0.13. */
+  venueVersion?: number;
+  /** The venue's time zone (covia#801); absent before covia 0.13. */
+  timezone?: string;
 };
 
 const EMPTY_OVERVIEW: VenueOverview = { did: "", name: "", assets: 0, ops: 0, adapters: 0, users: 0, jobs: 0 };
@@ -46,6 +52,9 @@ async function loadVenueOverview(venue: Venue): Promise<VenueOverview> {
   return {
     did: status?.did ?? "",
     name: status?.name ?? "",
+    version: status?.version,
+    venueVersion: status?.venueVersion,
+    timezone: status?.timezone,
     assets: stats?.assets ?? 0,
     ops: stats?.ops ?? 0,
     users: stats?.users ?? 0,
@@ -194,6 +203,28 @@ export default function VenuePage({ params }: VenuePageProps) {
               <CopyField label="MCP URL" value={venueMCPUrl} className="flex-1" />
             </div>
           </div>
+          {(overview.version || overview.venueVersion !== undefined || overview.timezone) && (
+            <dl data-testid="venue-build-info" className="mt-6 flex flex-wrap gap-x-8 gap-y-2 text-sm">
+              {overview.version && (
+                <div>
+                  <dt className="text-muted-foreground">Version</dt>
+                  <dd className="font-mono" data-testid="venue-version">{overview.version}</dd>
+                </div>
+              )}
+              {overview.venueVersion !== undefined && (
+                <div>
+                  <dt className="text-muted-foreground">Schema version</dt>
+                  <dd className="font-mono" data-testid="venue-schema-version">{overview.venueVersion}</dd>
+                </div>
+              )}
+              {overview.timezone && (
+                <div>
+                  <dt className="text-muted-foreground">Time zone</dt>
+                  <dd className="font-mono" data-testid="venue-timezone">{overview.timezone}</dd>
+                </div>
+              )}
+            </dl>
+          )}
         </Card>
 
         {/* Stats grid — the shared StatTile (icon + count), each tile a link to

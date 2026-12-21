@@ -113,6 +113,8 @@ export function useAgentExplorer(
   const [chatSlot, setChatSlot] = useState<ChatSlot | null>(null);
   const [draft, setDraft] = useState<DraftSlot | null>(null);
   const [failedSlot, setFailedSlot] = useState<FailedSendSlot | null>(null);
+  // The model chosen for a new chat, before it has a session to hold it.
+  const [newChatModelSlot, setNewChatModelSlot] = useState<{ key: AgentKey; model: string } | null>(null);
   const [triggeringKey, setTriggeringKey] = useState<AgentKey | null>(null);
   const [forking, setForking] = useState(false);
   const listRequest = useRef(0);
@@ -329,6 +331,11 @@ export function useAgentExplorer(
       ) ?? null,
     [sessions, selectedSessionId],
   );
+  const newChatModel =
+    newChatModelSlot && newChatModelSlot.key === currentKey ? newChatModelSlot.model : null;
+  // The model this chat uses in place of the agent's: the session's own, or,
+  // before a new chat has a session, the one it will start with.
+  const sessionModel = chatSession ? currentSession?.model ?? null : newChatModel;
   // Every chat on this transcript still waited for, oldest first: more than one
   // once follow-ups are sent mid-reply (#541).
   const waitingChats = useMemo(
@@ -582,7 +589,31 @@ export function useAgentExplorer(
 
   const startNewChat = () => {
     if (!currentKey) return;
+    // Every new chat starts on the agent's model until one is picked for it.
+    setNewChatModelSlot(null);
     setChatSlot({ key: currentKey, session: null, newChatRequested: true });
+  };
+
+  // Sets the model for the chat on screen (null: back to the agent's). A
+  // session keeps it on the venue; a new chat sends it with its first message.
+  const setSessionModel = (model: string | null) => {
+    if (!venue || !selectedAgentId || !currentKey) return;
+    if (!selectedSessionId) {
+      setNewChatModelSlot(model ? { key: currentKey, model } : null);
+      return;
+    }
+    const agentId = selectedAgentId;
+    venue.agents
+      .updateSession(
+        agentId,
+        selectedSessionId,
+        model ? { set: { model } } : { remove: ["model"] },
+      )
+      .then(() => refreshSessions(agentId))
+      .catch((error: unknown) => {
+        const { reason, jobHref } = jobFailure(error, venue.venueId);
+        notifyError("Unable to change this chat's model", reason, venue.baseUrl, jobHref);
+      });
   };
 
   const selectSession = (sessionId: string) => {
@@ -601,6 +632,8 @@ export function useAgentExplorer(
     // accepted joins that chat's session: it is known by the time this send's
     // turn to be handed over comes.
     const leader = sessionId === null ? pendingChat : null;
+    // Only a message that starts a session carries its settings.
+    const startModel = sessionId === null ? newChatModel : null;
     const turnsAtSend = currentSession?.conversation.length ?? 0;
     setFailedSlot((previous) => (previous?.key === key ? null : previous));
     const chat = startPendingChat({
@@ -642,6 +675,7 @@ export function useAgentExplorer(
             }
             return joined;
           },
+          ...(startModel ? { sessionConfig: { model: startModel } } : {}),
           // In the order typed, each handed over once the one before it is
           // accepted: never held back for a reply.
           queue: key,
@@ -775,6 +809,8 @@ export function useAgentExplorer(
     deleteAgent,
     updateAgentConfig,
     renameSession,
+    sessionModel,
+    setSessionModel,
     startNewChat,
     selectSession,
     send,

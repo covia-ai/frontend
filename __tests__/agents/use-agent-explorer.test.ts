@@ -787,3 +787,77 @@ describe("useAgentExplorer — suspend and resume", () => {
     expect((notifyError as jest.Mock).mock.calls[0][2]).toBe("https://venue-a.example");
   });
 });
+
+describe("useAgentExplorer — model for this chat", () => {
+  afterEach(() => {
+    act(() => usePendingChats.setState({ pendingChats: [] }));
+  });
+
+  function withSession(config?: Record<string, unknown>) {
+    mockVenue = makeVenue("venue-a", ["agent-a"]);
+    mockVenue.agents.info.mockResolvedValue({ agentId: "agent-a", status: "RUNNING", config: {} });
+    mockVenue.agents.listSessions.mockResolvedValue(
+      sessionsPage([{ ...sessionEntry("sess-1", []), ...(config ? { config } : {}) }]),
+    );
+    mockVenue.agents.updateSession = jest.fn().mockResolvedValue({ agentId: "agent-a", sessionId: "sess-1" });
+    mockVenue.agent.mockReturnValue({ chatSession: (sessionId?: string) => ({ sessionId }) });
+  }
+
+  it("reports the open session's own model", async () => {
+    withSession({ model: "gpt-x" });
+    const { result } = renderHook(() => useAgentExplorer("agent-a"));
+    await waitFor(() => expect(result.current.sessionModel).toBe("gpt-x"));
+  });
+
+  it("sets and clears the open session's model on the venue", async () => {
+    withSession();
+    const { result } = renderHook(() => useAgentExplorer("agent-a"));
+    await waitFor(() => expect(result.current.selectedSessionId).toBe("sess-1"));
+    expect(result.current.sessionModel).toBeNull();
+
+    mockVenue.agents.listSessions.mockResolvedValue(
+      sessionsPage([{ ...sessionEntry("sess-1", []), config: { model: "gpt-x" } }]),
+    );
+    await act(async () => result.current.setSessionModel("gpt-x"));
+    expect(mockVenue.agents.updateSession).toHaveBeenCalledWith("agent-a", "sess-1", { set: { model: "gpt-x" } });
+    await waitFor(() => expect(result.current.sessionModel).toBe("gpt-x"));
+
+    await act(async () => result.current.setSessionModel(null));
+    expect(mockVenue.agents.updateSession).toHaveBeenLastCalledWith("agent-a", "sess-1", { remove: ["model"] });
+  });
+
+  it("reports a refused change", async () => {
+    withSession();
+    mockVenue.agents.updateSession.mockRejectedValue(new Error("unknown model"));
+    const { result } = renderHook(() => useAgentExplorer("agent-a"));
+    await waitFor(() => expect(result.current.selectedSessionId).toBe("sess-1"));
+
+    await act(async () => result.current.setSessionModel("gpt-x"));
+    await waitFor(() => expect(notifyError).toHaveBeenCalled());
+  });
+
+  it("starts a new chat on the picked model, and the next new chat on the agent's", async () => {
+    withSession();
+    mockChat(() => Promise.resolve({ response: "ok", sessionId: "sess-2" }), "sess-2");
+    const { result } = renderHook(() => useAgentExplorer("agent-a"));
+    await waitFor(() => expect(result.current.selectedSessionId).toBe("sess-1"));
+
+    act(() => result.current.startNewChat());
+    act(() => result.current.setSessionModel("gpt-x"));
+    expect(result.current.sessionModel).toBe("gpt-x");
+    expect(mockVenue.agents.updateSession).not.toHaveBeenCalled();
+
+    act(() => result.current.setMessageText("hello"));
+    await act(async () => result.current.send());
+    await waitFor(() =>
+      expect(mockVenue.operations.invoke).toHaveBeenCalledWith("v/ops/agent/chat", {
+        agentId: "agent-a",
+        message: "hello",
+        sessionConfig: { model: "gpt-x" },
+      }),
+    );
+
+    act(() => result.current.startNewChat());
+    expect(result.current.sessionModel).toBeNull();
+  });
+});

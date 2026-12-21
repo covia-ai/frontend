@@ -67,6 +67,8 @@ const useAuthStore = Object.assign(
 export const authMock = {
   useCurrentAuth: jest.fn<MockVenueAuth | null, []>(() => null),
   useIsAuthenticated: jest.fn<boolean, []>(() => false),
+  // Hydrated by default: most tests treat the store as already loaded.
+  useAuthHydrated: jest.fn<boolean, []>(() => true),
   useAuthStore,
 };
 
@@ -94,6 +96,8 @@ export function resetAuthMock(): void {
   authMock.useCurrentAuth.mockReturnValue(null);
   authMock.useIsAuthenticated.mockReset();
   authMock.useIsAuthenticated.mockReturnValue(false);
+  authMock.useAuthHydrated.mockReset();
+  authMock.useAuthHydrated.mockReturnValue(true);
   useAuthStore.mockClear();
   useAuthStore.getState.mockClear();
   useAuthStore.setState.mockClear();

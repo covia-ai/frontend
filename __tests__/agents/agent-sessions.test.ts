@@ -10,6 +10,15 @@ describe("agent session normalization", () => {
     expect(agentSessionsToSessions([{ id, conversation: [] }])[0].sessionId).toBe("ab12");
   });
 
+  it("reads a session's own model from its settings", () => {
+    const [own, inherited] = agentSessionsToSessions([
+      { id: "s1", metadata: { created: 2 }, config: { model: "gpt-x" }, conversation: [] },
+      { id: "s2", metadata: { created: 1 }, conversation: [] },
+    ]);
+    expect(own.model).toBe("gpt-x");
+    expect(inherited.model).toBeUndefined();
+  });
+
   it("uses SDK transcripts and sorts newest sessions first", () => {
     const sessions = agentSessionsToSessions([
       {

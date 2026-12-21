@@ -1,9 +1,10 @@
-import { AgentStatus, type Venue } from "@covia/covia-sdk";
+import { AgentStatus, type AgentSessionSettings, type Venue } from "@covia/covia-sdk";
 import { errorMessage } from "@/lib/errors";
 import { jobFailure, notifyError, notifyWarning } from "@/lib/notify";
 import { gtmEvent } from "@/lib/utils";
 import type { AgentLiveActivity } from "@/hooks/use-agent-live-events";
 import { normalizeCoviaId } from "@/lib/covia-ids";
+import { explainFailure } from "@/lib/failure-codes";
 
 export const AGENT_CHAT_SLOW_AFTER_MS = 30_000;
 
@@ -27,6 +28,9 @@ type SendAgentChatOptions = {
    *  handed over once the one before it has been accepted, never after waiting
    *  for its reply. */
   queue?: string;
+  /** Settings for the session a new chat starts (covia 0.13); left out when
+   *  the message joins an existing session, whose settings are its own. */
+  sessionConfig?: AgentSessionSettings;
   /** The chat's job, as soon as the venue has it. */
   onJob?: (jobId: string) => void;
   /** A new chat's session, as soon as the venue has accepted the message:
@@ -45,7 +49,7 @@ type SendAgentChatOptions = {
  */
 export async function sendAgentChat(
   venue: ChatSendVenue,
-  { agentId, message, sessionId, queue, onJob, onSession }: SendAgentChatOptions,
+  { agentId, message, sessionId, sessionConfig, queue, onJob, onSession }: SendAgentChatOptions,
 ): Promise<AgentChatResult> {
   // Accepted: the venue has the chat's job and, for a new chat, its session.
   const accept = async () => {
@@ -54,6 +58,7 @@ export async function sendAgentChat(
       agentId,
       message,
       ...(target ? { sessionId: target } : {}),
+      ...(!target && sessionConfig ? { sessionConfig } : {}),
     });
     onJob?.(job.id);
     if (!target) {
@@ -108,9 +113,17 @@ function friendlySendFailure(reason: unknown): unknown {
     : reason;
 }
 
+/** Why a send failed, for the user: a known failure code (covia 0.13) names
+ *  it exactly, such as a message the model's provider declined; otherwise the
+ *  venue's own reason, with known raw rejections reworded. */
+function sendFailureReason(error: unknown, venueId?: string): unknown {
+  const explained = explainFailure(error);
+  return explained ? new Error(explained) : friendlySendFailure(jobFailure(error, venueId).reason);
+}
+
 /** One line for the transcript's failed-message row: why the send failed. */
 export function describeSendFailure(error: unknown, venueId?: string): string {
-  return errorMessage(friendlySendFailure(jobFailure(error, venueId).reason));
+  return errorMessage(sendFailureReason(error, venueId));
 }
 
 type DispatchAgentMessageOptions = {
@@ -176,8 +189,8 @@ export async function dispatchAgentMessage({
     return result;
   } catch (error: unknown) {
     gtmEvent.sendAgentMessageFailed(agentId, errorMessage(error));
-    const { reason, jobHref } = jobFailure(error, venueId);
-    notifyError("Unable to send message", friendlySendFailure(reason), venueBaseUrl, jobHref);
+    const { jobHref } = jobFailure(error, venueId);
+    notifyError("Unable to send message", sendFailureReason(error, venueId), venueBaseUrl, jobHref);
     throw error;
   } finally {
     clearTimeout(slowTimer);
