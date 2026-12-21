@@ -5,7 +5,6 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Asset, Venue } from "@covia/covia-sdk";
 import { useRouter } from "next/navigation";
-import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
 import { AssetInfoSheet } from "./AssetInfoSheet";
 import { ArrowUpRight, Workflow } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -28,9 +27,7 @@ interface OperationCardProps {
 // (asset, venue, scoped) are stable across those renders, so `memo` keeps each
 // card — and its per-render schema-signature parse — from re-running unless the
 // card actually changes.
-function OperationCardBase({ asset, venue: venueProp, scoped = true, mcpTool }: OperationCardProps) {
-  const fallbackVenue = useAuthenticatedVenue();
-  const venue = venueProp ?? fallbackVenue;
+function OperationCardBase({ asset, venue, scoped = true, mcpTool }: OperationCardProps) {
   const router = useRouter();
 
   const op = asset.metadata?.operation as any;

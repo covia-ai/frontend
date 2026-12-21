@@ -54,7 +54,7 @@ export function useAssetCatalog({
 
   const resolvedVenue = useResolvedVenueContext(venueId);
   const { descriptor: venueObj, venue } = resolvedVenue;
-  const venueStatus = resolvedVenue.status ?? (venue ? "ready" : "absent");
+  const venueStatus = resolvedVenue.status;
 
   useEffect(() => {
     if (!venue || venueStatus !== "ready") {
@@ -108,7 +108,7 @@ export function useAssetCatalog({
 
   // Infinite scroll over the filtered cards: growing the window is a
   // client-side slice, and search/filter always apply to the full list.
-  const { visibleItems, hasMore, loadMore, sentinelRef } = useInfiniteWindow(
+  const page = useInfiniteWindow(
     filteredAssets,
     `${searchInput} ${tagKey}`,
     BATCH_SIZE,
@@ -125,9 +125,6 @@ export function useAssetCatalog({
     searchInput,
     setSearchInput,
     filteredAssets,
-    visibleItems,
-    hasMore,
-    loadMore,
-    sentinelRef,
+    page,
   };
 }

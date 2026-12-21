@@ -10,14 +10,13 @@ import { readAssetPages } from "@/lib/asset-catalog";
 import { isCatalogArtifact } from "@/lib/asset-kind";
 import { Spinner } from '@/components/ui/shadcn-io/spinner';
 import { AssetCard } from "./AssetCard";
-import { Button } from "./ui/button";
+import { CatalogGrid, CatalogSearch } from "@/components/Catalog";
 import { useAssetCatalog } from "@/hooks/use-asset-catalog";
 import { CARD_GRID_CLASS } from "@/lib/grid";
-import { FileKey, Search }from "lucide-react";
+import { FileKey } from "lucide-react";
 import { CreateAssetComponent } from "./CreateAssetComponent";
 import { FiltersSheet } from "./FiltersSheet";
 import { ListToolbar } from "./ListToolbar";
-import { Input } from "./ui/input";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { useWriteAccess } from "@/hooks/use-write-access";
 
@@ -51,10 +50,7 @@ export function AssetList({ venueId }: AssetListProps = {}) {
     searchInput,
     setSearchInput,
     filteredAssets,
-    visibleItems,
-    hasMore,
-    loadMore,
-    sentinelRef,
+    page,
   } = useAssetCatalog({
     venueId,
     fetchAssets: fetchCatalog,
@@ -79,71 +75,49 @@ export function AssetList({ venueId }: AssetListProps = {}) {
 
   return (
     <VenuePage resolution={resolvedVenue} venueId={venueId} icon={FileKey} subject="Assets">
-
-        <div className="flex flex-col items-center justify-center">
-          <ListToolbar
-            className="mt-4"
-            actions={
-              <>
-                <div className="relative w-full sm:w-64">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    placeholder="Type keyword to search…"
-                    value={searchInput}
-                    onChange={(e) => handleSearchChange(e.target.value)}
-                    className="pl-8"
-                  />
-                </div>
-                {write.canWrite && (
-                  <span title={write.anonymousNote} className="inline-flex">
-                    <CreateAssetComponent venue={venue ?? undefined}></CreateAssetComponent>
-                  </span>
-                )}
-                <FiltersSheet
-                  title="Filter Assets"
-                  description="Narrow down assets by tag."
-                  groups={tagOptions.length > 0 ? [{ label: "Tags", options: tagOptions, selected: selectedTags, onChange: setSelectedTags }] : []}
-                />
-              </>
-            }
-            summary={!isLoading && `Showing ${visibleItems.length} of ${filteredAssets.length}`}
-          />
-
-          {loadError && <ErrorDisplay error={loadError} className="mb-4 w-full" />}
-
-          {/* Spinner only until the first page lands. A multi-page catalogue
-              then fills in as the rest arrive; the summary above stays hidden
-              until the read settles, because a running total is not the total. */}
-          {isLoading && assets.length === 0 ? (
-            <div className="flex flex-row items-center justify-center w-full h-100">
-              <Spinner variant="ellipsis" className="text-primary" size={64}/>
-            </div>
-          ) : (
+      <div className="flex flex-col items-center justify-center">
+        <ListToolbar
+          className="mt-4"
+          actions={
             <>
-              <div className={CARD_GRID_CLASS}>
-                {visibleItems.map((asset) =>
-                  <AssetCard key={asset.id} asset={asset} type="assets" compact={true} venue={venue ?? undefined} scoped={!!venueId}/>
-                )}
-              </div>
-
-              {/* Infinite scroll: the sentinel reveals the next batch; the button
-                  is a manual fallback (and covers no-IntersectionObserver envs). */}
-              <div className="flex w-full items-center justify-center py-6">
-                {hasMore ? (
-                  <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground" onClick={loadMore}>
-                    Load more assets
-                  </Button>
-                ) : isLoading ? (
-                  <span className="text-xs text-muted-foreground">Loading more assets…</span>
-                ) : filteredAssets.length > 0 ? (
-                  <span className="text-xs text-muted-foreground">End of results</span>
-                ) : null}
-                <div ref={sentinelRef} className="h-px w-px" aria-hidden />
-              </div>
+              <CatalogSearch value={searchInput} onChange={handleSearchChange} />
+              {write.canWrite && (
+                <span title={write.anonymousNote} className="inline-flex">
+                  <CreateAssetComponent venue={venue} />
+                </span>
+              )}
+              <FiltersSheet
+                title="Filter Assets"
+                description="Narrow down assets by tag."
+                groups={tagOptions.length > 0 ? [{ label: "Tags", options: tagOptions, selected: selectedTags, onChange: setSelectedTags }] : []}
+              />
             </>
-          )}
+          }
+          summary={!isLoading && `Showing ${page.visibleItems.length} of ${filteredAssets.length}`}
+        />
 
-        </div>
+        {loadError && <ErrorDisplay error={loadError} className="mb-4 w-full" />}
+
+        {/* Spinner only until the first page lands. A multi-page catalogue
+            then fills in as the rest arrive; the summary above stays hidden
+            until the read settles, because a running total is not the total. */}
+        {isLoading && assets.length === 0 ? (
+          <div className="flex flex-row items-center justify-center w-full h-100">
+            <Spinner variant="ellipsis" className="text-primary" size={64}/>
+          </div>
+        ) : (
+          <CatalogGrid
+            page={page}
+            className={CARD_GRID_CLASS}
+            moreLabel="Load more assets"
+            pendingLabel={isLoading ? "Loading more assets…" : undefined}
+          >
+            {page.visibleItems.map((asset) =>
+              <AssetCard key={asset.id} asset={asset} type="assets" compact venue={venue} scoped={!!venueId} />
+            )}
+          </CatalogGrid>
+        )}
+      </div>
     </VenuePage>
   );
 }

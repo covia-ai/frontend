@@ -2,7 +2,6 @@ import { Card } from "@/components/ui/card";
 import { Asset, Venue, assetHash } from "@covia/covia-sdk";
 import { Badge } from "@/components/ui/badge";
 import { useRouter } from "next/navigation";
-import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
 import { AssetInfoSheet } from "./AssetInfoSheet";
 import { DidDisplay } from "./DidDisplay";
 import { TypeTile } from "./TypeTile";
@@ -26,9 +25,7 @@ interface AssetCardProps {
   scoped?: boolean;
 }
 
-export function AssetCard({ asset,type,compact,venue: venueProp,scoped = true }: AssetCardProps) {
-    const fallbackVenue = useAuthenticatedVenue();
-    const venue = venueProp ?? fallbackVenue;
+export function AssetCard({ asset,type,compact,venue,scoped = true }: AssetCardProps) {
     const router = useRouter();
 
     const pinned = usePinnedAssets((s) => (venue ? s.isPinned(venue.venueId, asset.id) : false));
@@ -64,7 +61,7 @@ export function AssetCard({ asset,type,compact,venue: venueProp,scoped = true }:
           if (type === "assets") {
             // Assets are content-hashed, so a bare hex hash alone (plus
             // whichever venue is selected) is enough to resolve one — see
-            // PublicArtifactViewer. Non-hash ids (rare) fall through to the
+            // AssetViewer. Non-hash ids (rare) fall through to the
             // venue-scoped link below.
             const hash = assetHash(assetId);
             if (hash) {
@@ -74,7 +71,7 @@ export function AssetCard({ asset,type,compact,venue: venueProp,scoped = true }:
           } else if (type === "operations") {
             // Operations are catalog-path addressed (e.g. "v/ops/a2a/agent-
             // card"), not content-hashed, so the full path — not a hash —
-            // is what a venue-less lookup needs. See PublicOperationViewer.
+            // is what a venue-less lookup needs. See OperationViewer.
             router.push("/operation/"+assetId);
             return;
           }
