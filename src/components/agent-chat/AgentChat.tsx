@@ -7,6 +7,7 @@ import { ArrowUpRight, Bot, Cpu, Loader2, MessageSquarePlus, RotateCcw, Send, Sq
 
 import { AgentConversation } from "@/components/AgentConversation";
 import { AgentIdenticon } from "@/components/agent-roster/AgentIdenticon";
+import { SessionModelPicker } from "@/components/agent-explorer/SessionModelPicker";
 import { SuspensionNotice } from "@/components/agent-explorer/SuspensionNotice";
 import { StatusBadge } from "@/components/StatusBadge";
 import { agentDisplay, humanizeAgentId } from "@/lib/agent-display";
@@ -21,6 +22,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAgentExplorer } from "@/hooks/use-agent-explorer";
 import { useCurrentAuth } from "@/hooks/use-auth";
+import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
 import { defaultSessionTitle, formatSessionLabel } from "@/lib/agent-sessions";
 import { agentSendingPlaceholder } from "@/lib/agent-chat";
 import { readSuspension } from "@/lib/agent-suspension";
@@ -34,6 +36,7 @@ const NEW_SESSION_VALUE = "__new__";
 
 export function AgentChat({ initialAgentId }: AgentChatProps) {
   const controller = useAgentExplorer(initialAgentId);
+  const venue = useAuthenticatedVenue();
   const ownDid = useCurrentAuth()?.did ?? null;
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const {
@@ -59,6 +62,8 @@ export function AgentChat({ initialAgentId }: AgentChatProps) {
     retrySend,
     editFailedSend,
     resume,
+    sessionModel,
+    setSessionModel,
     startNewChat,
     selectSession,
     send,
@@ -153,9 +158,18 @@ export function AgentChat({ initialAgentId }: AgentChatProps) {
           </SelectContent>
         </Select>
         <StatusBadge status={selectedAgentDetail.status} kind="agent" as="pill" />
-        <span className="hidden items-center gap-1 rounded-md border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex">
-          <Cpu size={11} /> {display.model || display.providerLabel}
-        </span>
+        <SessionModelPicker
+          venue={venue}
+          agentConfig={selectedAgentDetail.config}
+          value={sessionModel}
+          onChange={setSessionModel}
+          className="hidden sm:flex"
+          fallback={
+            <span className="hidden items-center gap-1 rounded-md border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex">
+              <Cpu size={11} /> {display.model || display.providerLabel}
+            </span>
+          }
+        />
 
         <div className="ml-auto flex min-w-0 items-center gap-1.5">
           <Button asChild variant="ghost" size="sm" className="gap-1 text-muted-foreground">

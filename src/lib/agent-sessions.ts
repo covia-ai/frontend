@@ -19,6 +19,7 @@ export function agentSessionsToSessions(items: unknown): Session[] {
         parties: metadata.parties,
         turns: metadata.turns ?? metadata.turnCount,
         title: metadata.title,
+        model: typeof session.config?.model === "string" ? session.config.model : undefined,
         pending: Array.isArray(session.pending) ? session.pending : [],
         wakeTime: typeof session.wakeTime === "number" ? session.wakeTime : undefined,
         conversation,
