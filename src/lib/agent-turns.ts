@@ -20,6 +20,8 @@ export type Turn = {
   id?: unknown;
   /** On an assistant turn: the calls it made, `{id, name, arguments}`. */
   toolCalls?: unknown;
+  /** True on a turn the venue marks as a failure (AGENT_CONTEXT.md `Turn`). */
+  isError?: unknown;
 };
 
 // Turn content is `string | map | any cell` per the conversation contract.
@@ -169,9 +171,12 @@ export type ToolTurn = {
 };
 
 // Present a tool/system turn: its display text and whether it was a failure.
-// A failure is a `system` turn (the venue's tool-failure notice) or a tool
-// result whose string content begins with "Error:" (how the loop records a
-// thrown tool). A success carries its result in `structuredContent`.
+// A failure is what the venue marks as one: a turn with `isError`, or a tool
+// result whose string content begins with "Error:" (the loop's tool-result
+// convention for a refused or thrown call). A `system` turn is otherwise
+// context the venue gives the model, such as the runtime-state notice, and is
+// never a failure by its role alone (#617). A success carries its result in
+// `structuredContent`.
 export function describeToolTurn(msg: Turn, argumentsById?: Map<string, unknown>): ToolTurn {
   const described = describeToolTurnBody(msg);
   const args = typeof msg.id === "string" ? argumentsById?.get(msg.id) : undefined;
@@ -181,15 +186,17 @@ export function describeToolTurn(msg: Turn, argumentsById?: Map<string, unknown>
 
 function describeToolTurnBody(msg: Turn): ToolTurn {
   const name = typeof msg.name === "string" ? msg.name : undefined;
+  const marked = msg.isError === true;
 
   if (typeof msg.content === "string") {
-    const isError = msg.role === "system" || msg.content.startsWith("Error:");
+    const isError =
+      marked || (msg.role === "tool" && msg.content.startsWith("Error:"));
     return { name, text: msg.content, isError };
   }
   if (msg.structuredContent != null) {
-    return { name, text: messageContentToString(msg.structuredContent), isError: false };
+    return { name, text: messageContentToString(msg.structuredContent), isError: marked };
   }
   // No content and no structured result — a system notice with a non-string
   // body, or an empty result. Fall back to whatever content holds.
-  return { name, text: messageContentToString(msg.content), isError: msg.role === "system" };
+  return { name, text: messageContentToString(msg.content), isError: marked };
 }

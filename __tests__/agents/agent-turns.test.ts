@@ -80,9 +80,22 @@ describe('describeToolTurn', () => {
     expect(turn.text).toContain('Capability denied');
   });
 
-  it('treats a system turn as a failure', () => {
-    const turn = describeToolTurn({ role: 'system', content: "Tool call 'grid_run' failed: ..." });
-    expect(turn.isError).toBe(true);
+  // A system turn is context the venue gives the model, such as its runtime
+  // state notice; only the venue's `isError` mark makes a turn a failure (#617).
+  it('does not treat a system turn as a failure by its role', () => {
+    const turn = describeToolTurn({
+      role: 'system',
+      content: 'Current runtime state (supersedes earlier runtime state notices):\n\nCurrent date: 2026-12-21 (UTC).',
+    });
+    expect(turn.isError).toBe(false);
+  });
+
+  it('flags any turn the venue marks isError', () => {
+    expect(describeToolTurn({ role: 'system', content: 'notice', isError: true }).isError).toBe(true);
+    expect(describeToolTurn({ role: 'tool', name: 'covia_read', content: 'not found', isError: true }).isError).toBe(true);
+    expect(
+      describeToolTurn({ role: 'tool', name: 'covia_read', structuredContent: { reason: 'x' }, isError: true }).isError,
+    ).toBe(true);
   });
 
   it('does not flag a successful string result as an error', () => {
