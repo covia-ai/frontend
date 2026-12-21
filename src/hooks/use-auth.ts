@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { useVenues } from "@/hooks/use-venues";
@@ -267,3 +268,14 @@ export const useAuthStore = create(
 );
 
 syncStoreAcrossTabs(useAuthStore);
+
+// Like useVenuesHydrated: persist finishes restoring saved keys a microtask
+// after the first render, so an empty store before then means "not loaded
+// yet", not "signed out". Anything that acts on an empty store must wait.
+export function useAuthHydrated(): boolean {
+  return useSyncExternalStore(
+    useAuthStore.persist.onFinishHydration,
+    useAuthStore.persist.hasHydrated,
+    () => false,
+  );
+}
