@@ -15,10 +15,11 @@ const mockVenue: any = {
   mcp: { listAllTools: (...args: any[]) => mockListAllTools(...args) },
 };
 
+let mockClient = mockVenue;
 let mockReachable = true;
 jest.mock('@/hooks/use-resolved-venue', () => ({
   useResolvedVenueContext: () => mockReachable
-    ? { venue: mockVenue, status: 'ready', isAuthenticated: true }
+    ? { venue: mockClient, status: 'ready', isAuthenticated: true }
     : { status: 'unreachable', error: 'Venue offline' },
 }));
 
@@ -81,6 +82,7 @@ function assetFor(id: string) {
 }
 
 beforeEach(() => {
+  mockClient = mockVenue;
   mockReachable = true;
   jest.clearAllMocks();
   mockUseOperationAsset.mockImplementation((_venue: any, assetId: string) => ({
@@ -133,6 +135,17 @@ describe('OperationViewer run-in-place', () => {
     await userEvent.click(screen.getByText('Run operation'));
 
     expect(await screen.findByTestId('run-result')).toHaveTextContent('job-abc');
+  });
+
+  it('drops a run result when the account changes on the same venue', async () => {
+    const { rerender } = render(<OperationViewer assetId="op-1" />);
+    await userEvent.click(screen.getByText('Run operation'));
+    expect(await screen.findByTestId('run-result')).toBeInTheDocument();
+
+    mockClient = { ...mockVenue };
+    rerender(<OperationViewer assetId="op-1" />);
+    expect(screen.queryByTestId('operation-inline-result')).not.toBeInTheDocument();
+    await waitFor(() => expect(mockListAllTools).toHaveBeenCalledTimes(2));
   });
 
   it('drops the previous operation result when the asset changes', async () => {

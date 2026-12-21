@@ -299,7 +299,7 @@ function JobHistory({ venue, venueId, resolution, activeTab, onTabChange }: JobL
           <TabsTrigger value="scheduled" data-testid="jobs-tab-scheduled">Scheduled</TabsTrigger>
         </TabsList>
         <TabsContent value="scheduled">
-          <ScheduledList venueId={venueId} />
+          <ScheduledList venue={venue} ownDid={auth?.did} venueId={venueId} />
         </TabsContent>
         <TabsContent value="history">
       {/* Full-height column so the stat tiles pin to the viewport bottom via
@@ -483,7 +483,6 @@ function JobHistory({ venue, venueId, resolution, activeTab, onTabChange }: JobL
       <JobDetailDrawer
         job={drawerJob}
         venue={venue}
-        venueId={venueId}
         fullHref={drawerJob ? jobPath(venueId ? venue.venueId : undefined, drawerJob.id ?? "") : undefined}
         onOpenChange={(open) => { if (!open) setDrawerJob(null); }}
         onChanged={() => setRefreshTick(t => t + 1)}

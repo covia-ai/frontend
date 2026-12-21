@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AgentStatus } from "@covia/covia-sdk";
 import { ArrowUpRight, BellRing, CircleAlert, Cpu, GitFork, Loader2, Play, ShieldCheck } from "lucide-react";
-import { TopBar } from "@/components/admin-panel/TopBar";
+import { ContentLayout } from "@/components/admin-panel/content-layout";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -95,8 +95,7 @@ export function AgentProfile({ agentId }: { agentId: string }) {
   const suspension = status === AgentStatus.SUSPENDED ? readSuspension(agent) : undefined;
 
   return (
-    <div className="flex h-full flex-col">
-      <TopBar assetOrJobName={agent ? humanizeAgentId(agent.agentId) : undefined} />
+    <ContentLayout className="flex h-full flex-col" assetOrJobName={agent ? humanizeAgentId(agent.agentId) : undefined}>
 
       {detailLoading && (
         <div className="flex h-full items-center justify-center">
@@ -288,6 +287,6 @@ export function AgentProfile({ agentId }: { agentId: string }) {
           </Tabs>
         </div>
       )}
-    </div>
+    </ContentLayout>
   );
 }

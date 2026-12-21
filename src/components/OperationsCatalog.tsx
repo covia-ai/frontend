@@ -6,7 +6,6 @@ import { useCurrentAuth } from "@/hooks/use-auth";
 import { useVenueRead } from "@/hooks/use-venue-read";
 import { useVenueAccess } from "@/hooks/use-venue-access";
 import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { TopBar } from "@/components/admin-panel/TopBar";
 import { ChromeSignInButton } from "@/components/admin-panel/signin-button";
 import { Lock } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -137,7 +136,6 @@ export function OperationsCatalog() {
   if (venue && needsAuth) {
     return (
       <ContentLayout>
-        <TopBar />
         <div
           className="mx-auto mt-8 flex w-full max-w-2xl flex-col items-center gap-3 rounded-lg border border-border bg-muted/30 p-8 text-center"
           data-testid="operations-catalog-auth-required"
@@ -157,7 +155,6 @@ export function OperationsCatalog() {
 
   return (
     <ContentLayout>
-      <TopBar />
 
       <div className="flex flex-col gap-4">
         {/* Search + adapter dropdown — one line */}

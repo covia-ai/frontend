@@ -5,7 +5,6 @@ import type { AuthenticationKeysMap, StatusData, UserSummary } from "@covia/covi
 import { useResolvedVenueContext } from "@/hooks/use-resolved-venue";
 import { useVenueRead } from "@/hooks/use-venue-read";
 import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { TopBar } from "@/components/admin-panel/TopBar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -211,8 +210,7 @@ export function UsersList({ venueId }: UsersListProps) {
   }
 
   return (
-    <ContentLayout>
-      <TopBar venueId={venueId} venueName={venue?.metadata.name} />
+    <ContentLayout venueId={venueId} venueName={venue?.metadata.name}>
 
       <div className="flex flex-col gap-6">
         <Card className="p-6">

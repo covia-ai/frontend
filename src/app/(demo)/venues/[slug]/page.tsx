@@ -11,7 +11,6 @@ import { useVenues } from "@/hooks/use-venues";
 import { use, type ComponentType } from "react";
 import { CopyField } from "@/components/CopyField";
 import { StatTile } from "@/components/StatTile";
-import { TopBar } from "@/components/admin-panel/TopBar";
 import { useResolvedVenueContext } from "@/hooks/use-resolved-venue";
 import { useMcpDiscovery } from "@/hooks/use-mcp-discovery";
 import { VenueResolutionState } from "@/components/VenueResolutionState";
@@ -96,8 +95,7 @@ export default function VenuePage({ params }: VenuePageProps) {
   })();
   if (status !== "ready" || !venue) {
     return (
-      <ContentLayout>
-        <TopBar venueId={routeVenueId} assetOrJobName={routeVenueId}/>
+      <ContentLayout venueId={routeVenueId} assetOrJobName={routeVenueId}>
         {status === "connecting" || status === "unreachable" || status === "auth-required" ? (
           <VenueResolutionState status={status} error={error} icon={Building2} subject="this venue" venueId={routeVenueId} />
         ) : (
@@ -110,8 +108,7 @@ export default function VenuePage({ params }: VenuePageProps) {
   }
 
   return (
-    <ContentLayout>
-      <TopBar venueId={routeVenueId} venueName={venue.metadata.name}/>
+    <ContentLayout venueId={routeVenueId} venueName={venue.metadata.name}>
       
       <div className="flex flex-col space-y-6">
         {/* Venue Header */}

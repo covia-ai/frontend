@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { RunStatus } from "@covia/covia-sdk";
+import { RunStatus, type Venue } from "@covia/covia-sdk";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ExecutionDataTable } from "@/components/execution/ExecutionDataTable";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 interface OperationRunResultProps {
   jobId: string;
-  venueId: string;
+  venue: Venue;
   /** When set, render a link to the full job page (the receipt/timeline).
    *  Omitted by the Playground, which has no per-op job route to point at. */
   jobHref?: string;
@@ -26,10 +26,10 @@ interface OperationRunResultProps {
  * page's run-in-place view shows results identically, and adds an opt-in link
  * out to the full job (its receipt and timeline) for callers that have one.
  */
-export function OperationRunResult({ jobId, venueId, jobHref }: OperationRunResultProps) {
+export function OperationRunResult({ jobId, venue, jobHref }: OperationRunResultProps) {
   const { job, operationAsset, loading, error, notFound, streaming } = useExecutionLifecycle({
     jobId,
-    venueId,
+    venue,
   });
 
   if (loading) {

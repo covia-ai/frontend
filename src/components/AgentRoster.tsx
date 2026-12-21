@@ -2,13 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { Bot, Lock, Plus, Search } from "lucide-react";
-import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { TopBar } from "@/components/admin-panel/TopBar";
 import { Spinner } from "@/components/ui/shadcn-io/spinner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { VenueResolutionState } from "@/components/VenueResolutionState";
+import { readyVenue, VenuePage } from "@/components/VenuePage";
 import { AddNewAgent } from "@/components/AddNewAgent";
 import { useResolvedVenueContext } from "@/hooks/use-resolved-venue";
 import { useAgentRoster, type RosterAgent } from "@/hooks/use-agent-roster";
@@ -68,13 +66,10 @@ function searchText(agent: RosterAgent): string {
 
 export function AgentRoster({ venueId }: { venueId?: string } = {}) {
   const resolved = useResolvedVenueContext(venueId);
-  const { descriptor: venueObj, venue, isAuthenticated } = resolved;
+  const { isAuthenticated } = resolved;
+  const venue = readyVenue(resolved);
   const write = useWriteAccess({ venueId: venue?.venueId, signedIn: isAuthenticated });
-  const venueStatus = resolved.status ?? (venue ? "ready" : "absent");
-
-  const { roster, counts, loading, error, refresh } = useAgentRoster(
-    venueStatus === "ready" ? venue : null,
-  );
+  const { roster, counts, loading, error, refresh } = useAgentRoster(venue ?? null);
   const liveSlots = useLiveStreamSlots(roster);
   const [query, setQuery] = useState("");
 
@@ -101,24 +96,8 @@ export function AgentRoster({ venueId }: { venueId?: string } = {}) {
     { label: "Suspended", value: counts.suspended },
   ];
 
-  if (venueStatus !== "ready") {
-    return (
-      <ContentLayout>
-        <TopBar venueId={venueId} venueName={venueObj?.metadata.name} />
-        <VenueResolutionState
-          status={venueStatus}
-          error={resolved.error}
-          icon={Bot}
-          subject="Agents"
-          venueId={venueId}
-        />
-      </ContentLayout>
-    );
-  }
-
   return (
-    <ContentLayout>
-      <TopBar venueId={venueId} venueName={venueObj?.metadata.name} />
+    <VenuePage resolution={resolved} venueId={venueId} icon={Bot} subject="Agents">
       <div className="flex w-full flex-col items-center">
         {!loading && counts.total > 0 && (
           <div data-testid="agent-roster-stats" className="mt-4 grid w-full grid-cols-2 gap-3 sm:grid-cols-4">
@@ -229,6 +208,6 @@ export function AgentRoster({ venueId }: { venueId?: string } = {}) {
           </div>
         )}
       </div>
-    </ContentLayout>
+    </VenuePage>
   );
 }

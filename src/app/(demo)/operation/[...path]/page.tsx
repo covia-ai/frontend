@@ -1,4 +1,5 @@
-import { PublicOperationViewer } from "@/components/PublicOperationViewer";
+import { OperationViewer } from "@/components/OperationViewer";
+import { routeParam } from "@/lib/route-params";
 
 interface Props {
   params: Promise<{ path: string[] }>;
@@ -6,5 +7,5 @@ interface Props {
 
 export default async function Page({ params }: Props) {
   const { path } = await params;
-  return <PublicOperationViewer path={path} />;
+  return <OperationViewer assetId={path.map(routeParam).join("/")} />;
 }

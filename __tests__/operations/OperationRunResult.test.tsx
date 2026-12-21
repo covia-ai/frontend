@@ -1,3 +1,4 @@
+import type { Venue } from '@covia/covia-sdk';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -12,6 +13,7 @@ jest.mock('@/components/execution/ExecutionDataTable', () => ({
 
 import { OperationRunResult } from '@/components/execution/OperationRunResult';
 
+const venue = { venueId: 'venue-1' } as Venue;
 const base = {
   job: undefined,
   operationAsset: undefined,
@@ -30,8 +32,9 @@ describe('OperationRunResult', () => {
       job: { status: 'COMPLETE', output: { text: 'hi' } },
     });
 
-    render(<OperationRunResult jobId="job-1" venueId="venue-1" />);
+    render(<OperationRunResult jobId="job-1" venue={venue} />);
 
+    expect(mockLifecycle).toHaveBeenCalledWith({ jobId: 'job-1', venue });
     expect(screen.getByTestId('operation-run-result')).toBeInTheDocument();
     expect(screen.getByTestId('execution-data-table')).toBeInTheDocument();
   });
@@ -46,7 +49,7 @@ describe('OperationRunResult', () => {
       job: { status: 'STARTED' },
     });
 
-    render(<OperationRunResult jobId="job-1" venueId="venue-1" />);
+    render(<OperationRunResult jobId="job-1" venue={venue} />);
 
     // The live/streaming indicator routes through the `active` tone
     // (TONE_STYLES.active) — blue, not a hand-rolled green/emerald.
@@ -59,7 +62,7 @@ describe('OperationRunResult', () => {
   it('explains a job that no longer exists instead of rendering nothing', () => {
     mockLifecycle.mockReturnValue({ ...base, notFound: true });
 
-    render(<OperationRunResult jobId="job-gone" venueId="venue-1" />);
+    render(<OperationRunResult jobId="job-gone" venue={venue} />);
 
     expect(screen.getByTestId('operation-run-not-found')).toBeInTheDocument();
     expect(screen.queryByTestId('operation-run-result')).not.toBeInTheDocument();
@@ -68,7 +71,7 @@ describe('OperationRunResult', () => {
   it('shows the error when the lifecycle fails for another reason', () => {
     mockLifecycle.mockReturnValue({ ...base, error: 'network request failed' });
 
-    render(<OperationRunResult jobId="job-1" venueId="venue-1" />);
+    render(<OperationRunResult jobId="job-1" venue={venue} />);
 
     // ErrorDisplay summarises the raw message; "Connection error" is its
     // summary for a network failure.

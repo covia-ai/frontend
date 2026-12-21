@@ -1,7 +1,5 @@
 import { notFound } from "next/navigation";
-import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { TopBar } from "@/components/admin-panel/TopBar";
-import { PageHeading } from "@/components/PageHeading";
+import { SectionPage } from "@/components/SectionPage";
 import { demoBySlug } from "@/lib/demos";
 
 export default async function Page({
@@ -14,19 +12,12 @@ export default async function Page({
   if (!demo) notFound();
 
   return (
-    <ContentLayout>
-      <TopBar />
-      <div className="py-4">
-        <PageHeading
-          className="mb-2"
-          size="sm"
-          align="left"
-          text={demo.title.text}
-          highlight={demo.title.highlight}
-        />
-        <p className="text-sm text-muted-foreground mb-6">{demo.blurb}</p>
-        <demo.Component />
-      </div>
-    </ContentLayout>
+    <SectionPage
+      text={demo.title.text}
+      highlight={demo.title.highlight}
+      intro={<p className="mb-6 text-sm text-muted-foreground">{demo.blurb}</p>}
+    >
+      <demo.Component />
+    </SectionPage>
   );
 }

@@ -28,9 +28,6 @@ const baseJob = {
 };
 
 let mockExecution: any;
-jest.mock("@/hooks/use-execution-lifecycle", () => ({
-  useExecutionLifecycle: () => mockExecution,
-}));
 
 import { ExecutionViewer } from "@/components/ExecutionViewer";
 
@@ -53,8 +50,9 @@ function setExecution(job: any) {
 describe("ExecutionViewer — rich job detail", () => {
   it("renders the hero, at-a-glance tiles, input/output and provenance", () => {
     setExecution(baseJob);
-    render(<ExecutionViewer jobId={baseJob.id} venueId="did:key:z6MkVenue" />);
+    render(<ExecutionViewer jobId={baseJob.id} execution={mockExecution} />);
 
+    expect(screen.queryByTestId("top-bar")).not.toBeInTheDocument();
     // Hero: operation name + status + actions.
     expect(screen.getByRole("heading", { name: "Set Secret" })).toBeInTheDocument();
     expect(screen.getAllByText("COMPLETE").length).toBeGreaterThan(0);
@@ -82,7 +80,7 @@ describe("ExecutionViewer — rich job detail", () => {
 
   it("shows the Error panel and a red tone for a failed job", () => {
     setExecution({ ...baseJob, status: "FAILED", error: "boom" });
-    render(<ExecutionViewer jobId={baseJob.id} venueId="did:key:z6MkVenue" />);
+    render(<ExecutionViewer jobId={baseJob.id} execution={mockExecution} />);
 
     expect(screen.getAllByText("FAILED").length).toBeGreaterThan(0);
     expect(screen.getByText("Error")).toBeInTheDocument();
@@ -98,7 +96,7 @@ describe("ExecutionViewer — rich job detail", () => {
       op: "v/ops/http/get",
       input: { url: "https://api.github.com/user", bearerSecret: "s/GITHUB_TOKEN" },
     });
-    render(<ExecutionViewer jobId={baseJob.id} venueId="did:key:z6MkVenue" />);
+    render(<ExecutionViewer jobId={baseJob.id} execution={mockExecution} />);
 
     expect(screen.getByText("Credential")).toBeInTheDocument();
     expect(screen.getByTestId("credential-badge")).toHaveTextContent("GitHub");
@@ -107,7 +105,7 @@ describe("ExecutionViewer — rich job detail", () => {
 
   it("has no Credential row for a job without credential references", () => {
     setExecution(baseJob);
-    render(<ExecutionViewer jobId={baseJob.id} venueId="did:key:z6MkVenue" />);
+    render(<ExecutionViewer jobId={baseJob.id} execution={mockExecution} />);
     expect(screen.queryByText("Credential")).not.toBeInTheDocument();
   });
 });

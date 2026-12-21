@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Lock } from "lucide-react";
 import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { TopBar } from "@/components/admin-panel/TopBar";
 import { PageHeading } from "@/components/PageHeading";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { OperationRunResult } from "@/components/execution/OperationRunResult";
@@ -187,7 +186,6 @@ function PlaygroundForm({ initial, hydrated }: { initial: PlaygroundState; hydra
 
   return (
     <ContentLayout>
-      <TopBar />
       <div className="py-4">
         <PageHeading className="mb-2" size="sm" align="left" text="Operations" highlight="playground" />
         <p className="text-sm text-muted-foreground mb-6">
@@ -250,7 +248,7 @@ function PlaygroundForm({ initial, hydrated }: { initial: PlaygroundState; hydra
                 <Card className="min-h-[240px]">
                   <CardContent className="pt-6">
                     {jobId && venue ? (
-                      <OperationRunResult jobId={jobId} venueId={venue.venueId} />
+                      <OperationRunResult jobId={jobId} venue={venue} />
                     ) : (
                       <p className="text-sm text-muted-foreground">Run an operation to see the result here.</p>
                     )}

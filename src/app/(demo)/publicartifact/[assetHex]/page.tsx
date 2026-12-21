@@ -1,4 +1,5 @@
-import { PublicArtifactViewer } from "@/components/PublicArtifactViewer";
+import { AssetViewer } from "@/components/AssetViewer";
+import { routeParam } from "@/lib/route-params";
 
 interface Props {
   params: Promise<{ assetHex: string }>;
@@ -6,5 +7,5 @@ interface Props {
 
 export default async function Page({ params }: Props) {
   const { assetHex } = await params;
-  return <PublicArtifactViewer assetHex={assetHex} />;
+  return <AssetViewer assetId={routeParam(assetHex)} />;
 }

@@ -16,7 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useResolvedVenueContext } from "@/hooks/use-resolved-venue";
+import type { Venue } from "@covia/covia-sdk";
 import { useLatestQuery } from "@/hooks/use-latest-query";
 import { useVenues } from "@/hooks/use-venues";
 import {
@@ -31,11 +31,12 @@ import { notifyError, notifySuccess } from "@/lib/notify";
 import { Spinner } from "@/components/ui/shadcn-io/spinner";
 import { DidDisplay } from "@/components/DidDisplay";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { VenueResolutionState } from "@/components/VenueResolutionState";
 import { agentPath, jobPath, operationPathSegments, venueScopedHref } from "@/lib/routes";
-import { AlertTriangle, CalendarClock, PlayCircle, Repeat, XCircle } from "lucide-react";
+import { AlertTriangle, PlayCircle, Repeat, XCircle } from "lucide-react";
 
 interface ScheduledListProps {
+  venue: Venue;
+  ownDid?: string;
   venueId?: string;
 }
 
@@ -48,28 +49,23 @@ const LIST_REFRESH_MS = 15000;
 // the list refresh above so the "in Xm Ys" text stays live without re-fetching.
 const COUNTDOWN_TICK_MS = 1000;
 
-export function ScheduledList({ venueId }: ScheduledListProps = {}) {
+export function ScheduledList({ venue, ownDid, venueId }: ScheduledListProps) {
   const {
     data: events,
     loading,
     error,
     run: runQuery,
-    reset: resetQuery,
   } = useLatestQuery<ScheduledEvent[]>([]);
-  const resolvedVenue = useResolvedVenueContext(venueId);
-  const { venue } = resolvedVenue;
-  const venueStatus = resolvedVenue.status ?? (venue ? "ready" : "absent");
-  const ownDid = resolvedVenue.auth?.did;
   // Agent pages open on the selected venue, so a wake's agent is a link only
   // when this list is that venue's.
   const selectedVenueId = useVenues((state) => state.selectedVenueId);
-  const agentsLinkable = !!venue && venue.venueId === selectedVenueId;
+  const agentsLinkable = venue.venueId === selectedVenueId;
   const [, setTick] = useState(0);
   const [actioning, setActioning] = useState<string | null>(null);
 
   const jobHref = useCallback(
     (jobId: string) =>
-      jobPath(venueId ? venue?.venueId : undefined, jobId),
+      jobPath(venueId ? venue.venueId : undefined, jobId),
     [venueId, venue],
   );
 
@@ -82,28 +78,21 @@ export function ScheduledList({ venueId }: ScheduledListProps = {}) {
   const opHref = useCallback(
     (op: string) =>
       venueId
-        ? venueScopedHref(venue?.venueId ?? "", "operations", op)
+        ? venueScopedHref(venue.venueId, "operations", op)
         : `/operation/${operationPathSegments(op)}`,
     [venueId, venue],
   );
 
-  const fetchEvents = useCallback(() => {
-    if (!venue || venueStatus !== "ready") {
-      resetQuery();
-      return Promise.resolve();
-    }
-    return runQuery(() => listScheduledEvents(venue));
-  }, [venue, venueStatus, resetQuery, runQuery]);
+  const fetchEvents = useCallback(
+    () => runQuery(() => listScheduledEvents(venue)),
+    [venue, runQuery],
+  );
 
   useEffect(() => {
     void fetchEvents();
-  }, [fetchEvents]);
-
-  useEffect(() => {
-    if (venueStatus !== "ready") return;
     const id = setInterval(() => void fetchEvents(), LIST_REFRESH_MS);
     return () => clearInterval(id);
-  }, [fetchEvents, venueStatus]);
+  }, [fetchEvents]);
 
   useEffect(() => {
     const id = setInterval(() => setTick((t) => t + 1), COUNTDOWN_TICK_MS);
@@ -111,7 +100,6 @@ export function ScheduledList({ venueId }: ScheduledListProps = {}) {
   }, []);
 
   function cancelEvent(handle: string) {
-    if (!venue) return;
     setActioning(handle);
     gtmEvent.buttonClick("Cancel Schedule", handle);
     venue.operations
@@ -125,7 +113,6 @@ export function ScheduledList({ venueId }: ScheduledListProps = {}) {
   }
 
   function triggerEvent(handle: string) {
-    if (!venue) return;
     setActioning(handle);
     gtmEvent.buttonClick("Trigger Schedule Now", handle);
     venue.operations
@@ -136,18 +123,6 @@ export function ScheduledList({ venueId }: ScheduledListProps = {}) {
       })
       .catch((err) => notifyError("Unable to trigger schedule", err))
       .finally(() => setActioning(null));
-  }
-
-  if (venueStatus !== "ready") {
-    return (
-      <VenueResolutionState
-        status={venueStatus}
-        error={resolvedVenue.error}
-        icon={CalendarClock}
-        subject="Scheduled events"
-        venueId={venueId}
-      />
-    );
   }
 
   return (

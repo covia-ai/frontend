@@ -11,7 +11,6 @@ import { useClientPagination } from "@/hooks/use-pagination";
 import { Building2, LayoutGrid, Network, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
-import { TopBar } from "@/components/admin-panel/TopBar";
 import { AddNewVenueModal } from "@/components/AddNewVenueModal";
 import { ListToolbar } from "@/components/ListToolbar";
 import { VenueNetworkMap } from "@/components/VenueNetworkMap";
@@ -66,7 +65,6 @@ export default function VenuesPage() {
 
   return (
     <ContentLayout>
-      <TopBar />
 
       <div className="flex flex-col items-center justify-center">
         {venues.length === 0 ? (
