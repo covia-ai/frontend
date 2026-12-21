@@ -22,6 +22,7 @@ import { IdentityTokenButton } from "@/components/IdentityTokenButton";
 import { KeysPanel } from "@/components/KeysPanel";
 import { useCopyFeedback } from "@/hooks/use-copy-feedback";
 import { NotificationLog } from "@/components/NotificationLog";
+import { TimezoneSetting } from "@/components/TimezoneSetting";
 
 function toHex(bytes: Uint8Array): string {
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -177,6 +178,8 @@ export default function ProfilePage() {
                 Logins tab, use a key from the Keys tab, or sign in from the top bar.
               </p>
             )}
+
+            {auth && venue && <TimezoneSetting venue={venue} did={auth.did} />}
 
             {venue && (
               <div className="border rounded-lg p-4 space-y-4">
