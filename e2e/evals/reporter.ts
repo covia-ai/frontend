@@ -3,7 +3,8 @@ import path from "node:path";
 import type { FullResult, Reporter, TestCase, TestResult } from "@playwright/test/reporter";
 import type { EvalResult } from "./fixtures";
 
-type Row = EvalResult & { repeat: number; status: TestResult["status"] };
+/** One scenario run, as saved in the results file. */
+export type Row = EvalResult & { repeat: number; status: TestResult["status"] };
 
 /**
  * Gathers each scenario run's `eval-result` attachment into
@@ -52,7 +53,7 @@ export default class EvalReporter implements Reporter {
         lines.push(`          ✗ ${check.name}${check.detail ? `: ${check.detail}` : ""}`);
       }
     }
-    lines.push("", `  Results: ${path.relative(process.cwd(), file)}`, "");
+    lines.push("", `  Results: ${path.relative(process.cwd(), file)}`, "  Score the replies: pnpm evals:judge", "");
     console.log(lines.join("\n"));
   }
 
