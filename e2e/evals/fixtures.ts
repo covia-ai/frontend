@@ -7,6 +7,7 @@ import {
   type AgentSessionMessage,
 } from "@covia/covia-sdk";
 import { REAL_VENUE_URL, expect, test as base, type TestUser } from "../fixtures/real-venue";
+import { MODEL_SECRET, envModelKey, scrub } from "./scrub";
 
 /**
  * Agent behaviour evals (e2e/evals/PLAN.md). Run by hand only, never in CI:
@@ -19,18 +20,6 @@ import { REAL_VENUE_URL, expect, test as base, type TestUser } from "../fixtures
  * when OPENAI_API_KEY is unset.
  */
 
-export const MODEL_SECRET = "OPENAI_API_KEY";
-
-/**
- * The model key from the environment, without a byte-order mark or
- * surrounding whitespace. Editors add both when saving a key file, and either
- * makes the venue's Authorization header invalid.
- */
-export function envModelKey(): string | undefined {
-  const raw = process.env[MODEL_SECRET];
-  const key = raw?.replace(/^\uFEFF/, "").trim();
-  return key || undefined;
-}
 export const OPENAI_OPERATION = "v/ops/langchain/openai";
 
 /** How long a real model gets to answer one chat turn. */
@@ -106,6 +95,7 @@ export const test = base.extend<Fixtures>({
       },
       captureTranscript: async (user, agentId) => {
         result.transcript = await readTranscript(user, agentId);
+        result.agent = { ...(await readAgent(user, agentId)), ...result.agent };
         return result.transcript;
       },
       setAgent: (agent) => {
@@ -137,14 +127,6 @@ async function attachResult(testInfo: TestInfo, result: EvalResult) {
     body: scrub(JSON.stringify(result, null, 2)),
     contentType: "application/json",
   });
-}
-
-/** Remove the model key, and anything shaped like an API key, from text. */
-export function scrub(text: string): string {
-  const key = envModelKey();
-  let out = key ? text.split(key).join("[MODEL_KEY]") : text;
-  out = out.replace(/sk-[A-Za-z0-9_-]{16,}/g, "[REDACTED_KEY]");
-  return out;
 }
 
 /** A message as text: its content, else its tool calls, else structured content. */
@@ -190,6 +172,20 @@ export async function readTranscript(user: TestUser, agentId: string): Promise<T
         };
       }),
   );
+}
+
+/**
+ * The agent's operation and model, so the judge can be checked to be another
+ * model. An agent that names no model gets its operation's default.
+ */
+async function readAgent(user: TestUser, agentId: string): Promise<Record<string, unknown>> {
+  const info = await user.api.agents.info(agentId).catch(() => undefined);
+  const { llmOperation, model } = (info?.config ?? {}) as Record<string, unknown>;
+  if (model || typeof llmOperation !== "string") return { llmOperation, model };
+  const read = await user.api.workspace
+    .read(`${llmOperation}/operation/input/properties/model/default`)
+    .catch(() => undefined);
+  return { llmOperation, ...(typeof read?.value === "string" && { defaultModel: read.value }) };
 }
 
 /** The agent's replies: assistant turns with text and no tool calls. */
@@ -316,4 +312,4 @@ export async function waitForOutcome(
   return "timeout";
 }
 
-export { expect, type TestUser };
+export { MODEL_SECRET, envModelKey, expect, scrub, type TestUser };

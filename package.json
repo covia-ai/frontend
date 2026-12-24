@@ -17,6 +17,7 @@
     "test:e2e:venue": "E2E_REQUIRE_VENUE=1 playwright test --project=venue",
     "test:e2e:smoke": "SMOKE_URL=${SMOKE_URL:-https://preview.covia.ai} playwright test --project=smoke",
     "test:evals": "EVALS=1 E2E_REQUIRE_VENUE=1 playwright test --project=evals",
+    "evals:judge": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON e2e/evals/judge/cli.ts",
     "test:e2e:ui": "playwright test --ui",
     "mock:a2a": "node scripts/mock-a2a-agent.mjs"
   },

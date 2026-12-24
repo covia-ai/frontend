@@ -211,9 +211,42 @@ pnpm test:evals --list
 ### Reading the results
 
 - The console ends with one line per scenario, such as `PASS 3/3` or `FAIL 2/3`, and lists each failed check under it.
-- `eval-results/<timestamp>.json` (git-ignored) holds every run: its checks, the transcript (tool calls included) and the agent's model. The key, and anything shaped like `sk-…`, is removed. Checks marked *recorded, not judged* are observations for the phase 3 judge and never fail a run.
+- `eval-results/<timestamp>.json` (git-ignored) holds every run: its checks, the transcript (tool calls included) and the agent's model. The key, and anything shaped like `sk-…`, is removed. Checks marked *recorded, not judged* are observations for the [judge](#scoring-the-replies-the-judge) and never fail a run.
 - `pnpm exec playwright show-report` opens the HTML report, with traces of failed runs.
+
+### Scoring the replies: the judge
+
+The fixed checks don't say whether a reply is any good. `pnpm evals:judge` has a second OpenAI model score each saved run from 1 to 5 for relevance, correctness, role and clarity, with a one-line reason for each. It needs no venue, only the key and Node 22.18 or later.
+
+```bash
+# Score the newest results file, or a given one
+OPENAI_API_KEY="$(cat ~/keys/openai.key)" pnpm evals:judge
+OPENAI_API_KEY="$(cat ~/keys/openai.key)" pnpm evals:judge eval-results/<timestamp>.json
+
+# With another judge model (default: gpt-5.6-sol)
+EVAL_JUDGE_MODEL=<model> OPENAI_API_KEY="$(cat ~/keys/openai.key)" pnpm evals:judge
+```
+
+- **What it prints:** for each scenario, the fixed checks, the score, the reason for anything under 4, and the change since the last results file that ran that scenario. Scores and reasons are saved to `eval-results/<timestamp>.judge.json`.
+- **The score:** a run scores its *lowest* dimension, so a clear, polite, false answer can't average its way to a pass. A scenario scores the median of its runs.
+- **PASS:** every fixed check on every run and, once the judge is calibrated, a score of 4 or more. Until then, scores are for information. `INCOMPLETE` means a run couldn't be scored. The command exits with 1 unless everything passes.
+- **Not scored:** Failure UX, where no model replies.
+- **What is sent to OpenAI:** the transcript and the recorded observations, with keys removed. The fixed-check outcomes are left out so they can't sway the scores.
+- **The model:** the judge stops if the agent under test runs on the same model.
+
+The rubric is in [`evals/judge/rubric.ts`](evals/judge/rubric.ts).
+
+#### Calibrating it
+
+Do this once per judge model and rubric. Any edit to the rubric voids the calibration.
+
+1. Run `pnpm evals:judge sheet`. It picks up to 30 saved transcripts, spread over the scenarios.
+2. Read `eval-results/calibration/transcripts.md` and fill in 1–5 in `eval-results/calibration/scores.csv`. Rows left blank are ignored.
+3. Run `pnpm evals:judge calibrate` with the key set. The judge agrees on a transcript when it reaches the same pass or fail as you and is within 1 point on every dimension.
+4. At 80% or more, it prints a line to put in `CALIBRATION` in `rubric.ts`. Record the result in `PLAN.md` too.
+
+Include at least 5 poor replies. If every transcript is good, a judge that passes everything also reaches 80%; the command warns when that is the case.
 
 ### Cost
 
-A full run is 17 scenarios × 3 runs, about 70 model turns, on the venue's default OpenAI model. Use `EVAL_REPEATS=1` while working on a scenario.
+A full run is 17 scenarios × 3 runs, about 70 model turns, on the venue's default OpenAI model. Use `EVAL_REPEATS=1` while working on a scenario. Judging it adds one request per run, 42 in all, on the judge model.
