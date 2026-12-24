@@ -254,6 +254,8 @@ export function change(
   using: Pick<JudgeFile, "judgeModel" | "rubric">,
 ): string {
   for (const { name, results, judge } of earlier) {
+    // Tests cut short by Ctrl-C are saved as not passed, which says nothing about the agent.
+    if (results.status === "interrupted") continue;
     const before = summarise(results.runs, judge).find((s) => s.key === now.key);
     if (!before) continue;
     const parts = [`fixed ${before.fixedPassed}/${before.runs} → ${now.fixedPassed}/${now.runs}`];

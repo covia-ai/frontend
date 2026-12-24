@@ -172,6 +172,8 @@ describe("the pass rule", () => {
     expect(change(now, [other, old], using)).toBe("fixed 1/1 → 1/1, score 5 → 3 (-2), since old");
     expect(change(now, [old], { ...using, rubric: "r2" })).toContain("not comparable");
     expect(change(now, [other], using)).toBe("no earlier run");
+    const cut = { name: "cut", results: { ...file([row({ status: "interrupted" })]), status: "interrupted" } };
+    expect(change(now, [cut, old], using)).toContain("since old");
   });
 });
 
