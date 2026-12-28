@@ -1,7 +1,7 @@
 import { memo, useMemo, type RefObject } from "react";
 import { sameCoviaId } from "@/lib/covia-ids";
 import Link from "next/link";
-import { AlertCircle, Clock, Copy, ExternalLink, Loader2, Pencil, RotateCcw } from "lucide-react";
+import { AlertCircle, CircleSlash, Clock, Copy, ExternalLink, Loader2, Pencil, RotateCcw } from "lucide-react";
 
 import { AgentToolTurnGroup } from "@/components/AgentToolTurn";
 import { AgentIdenticon } from "@/components/agent-roster/AgentIdenticon";
@@ -18,6 +18,7 @@ import { notifyError, notifySuccess } from "@/lib/notify";
 import type { Session } from "@/config/types";
 import type { PendingChat } from "@/hooks/use-pending-chats";
 import { jobPath } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 import { queuedSessionMessages } from "@/lib/agent-sessions";
 import { TaskTypedResult } from "@/components/typed-result/TaskTypedResult";
 import {
@@ -46,6 +47,8 @@ type AgentConversationProps = {
   pendingEchoes: PendingChat[];
   /** Whether this page is waiting on any reply in this conversation. */
   waiting: boolean;
+  /** The reply's text so far, while the agent is writing it (covia 0.13). */
+  liveReply?: string | null;
   transcriptRef: RefObject<HTMLDivElement | null>;
   /** The agent's brief (system-prompt snippet) shown in the new-chat empty
    *  state for context. */
@@ -54,8 +57,9 @@ type AgentConversationProps = {
    *  populate the composer. Optional. */
   onStarter?: (text: string) => void;
   /** A message in this conversation whose send failed. `recorded`: the venue
-   *  kept the message and only the reply is missing. */
-  failedSend?: { text: string; reason: string; recorded: boolean } | null;
+   *  kept the message and only the reply is missing. `stopped`: the user
+   *  stopped the turn, so nothing failed. */
+  failedSend?: { text: string; reason: string; recorded: boolean; stopped?: boolean } | null;
   onRetry?: () => void;
   onEditFailed?: () => void;
 };
@@ -83,6 +87,7 @@ function AgentConversationBase({
   session,
   pendingEchoes,
   waiting,
+  liveReply = null,
   transcriptRef,
   agentBrief,
   onStarter,
@@ -99,7 +104,7 @@ function AgentConversationBase({
     (chat) => !chat.jobId || !queued.some((message) => sameCoviaId(message.jobId, chat.jobId)),
   );
   const hasConversation = Boolean(
-    session?.conversation.length || queued.length || waiting || failedSend,
+    session?.conversation.length || queued.length || waiting || liveReply || failedSend,
   );
   const agentName = humanizeAgentId(agentId);
   // Grouping walks the whole transcript; memoise so it recomputes only when the
@@ -274,6 +279,14 @@ function AgentConversationBase({
                   className="min-w-0 flex-1 break-words text-[15px] leading-6"
                 >
                   <LazyMarkdownMessage>{text}</LazyMarkdownMessage>
+                  {message.interrupted && (
+                    <p
+                      data-testid="interrupted-reply"
+                      className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground"
+                    >
+                      <CircleSlash size={12} aria-hidden="true" /> Incomplete: this reply broke off part-way
+                    </p>
+                  )}
                   {/* The user bubble opens its menu on a click anywhere in the
                       bubble, which would fight text selection and link clicks
                       in rendered markdown — so the reply gets its own button
@@ -296,17 +309,28 @@ function AgentConversationBase({
         {failedSend && !waiting && (
           <div data-testid="failed-send" className="mb-6 flex flex-col items-end gap-1.5">
             {!failedSend.recorded && (
-              <div className="max-w-[85%] rounded-3xl rounded-br-md border border-destructive/50 bg-muted/60 px-4 py-2.5 text-[15px] leading-6 whitespace-pre-wrap break-words">
+              <div
+                className={cn(
+                  "max-w-[85%] rounded-3xl rounded-br-md border bg-muted/60 px-4 py-2.5 text-[15px] leading-6 whitespace-pre-wrap break-words",
+                  !failedSend.stopped && "border-destructive/50",
+                )}
+              >
                 {failedSend.text}
               </div>
             )}
             <div className="flex max-w-[85%] flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs">
-              <span className="flex min-w-0 items-center gap-1 text-destructive">
-                <AlertCircle size={13} className="shrink-0" />
-                <span data-testid="failed-send-reason" className="break-words">
-                  {failedSend.recorded ? "No reply" : "Not sent"}: {failedSend.reason}
+              {failedSend.stopped ? (
+                <span data-testid="stopped-send" className="text-muted-foreground">
+                  You stopped this reply
                 </span>
-              </span>
+              ) : (
+                <span className="flex min-w-0 items-center gap-1 text-destructive">
+                  <AlertCircle size={13} className="shrink-0" />
+                  <span data-testid="failed-send-reason" className="break-words">
+                    {failedSend.recorded ? "No reply" : "Not sent"}: {failedSend.reason}
+                  </span>
+                </span>
+              )}
               {onRetry && (
                 <button
                   type="button"
@@ -354,7 +378,23 @@ function AgentConversationBase({
           </div>
         ))}
 
-        {waiting && (
+        {liveReply && (
+          <div data-testid="live-reply" className="mb-8 flex gap-3">
+            <AgentIdenticon agentId={agentId} className="mt-0.5 size-7 shrink-0" />
+            <div className="min-w-0 flex-1 break-words text-[15px] leading-6">
+              <LazyMarkdownMessage>{liveReply}</LazyMarkdownMessage>
+              {waiting && (
+                <Loader2
+                  size={13}
+                  aria-label="Still replying"
+                  className="mt-1.5 animate-spin text-muted-foreground"
+                />
+              )}
+            </div>
+          </div>
+        )}
+
+        {waiting && !liveReply && (
           <div data-testid="agent-thinking" className="mb-8 flex items-center gap-3 text-muted-foreground">
             <AgentIdenticon agentId={agentId} className="size-7 shrink-0" />
             <Loader2 size={15} className="animate-spin" />

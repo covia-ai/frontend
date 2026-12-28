@@ -1,12 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Venue } from "@covia/covia-sdk";
+import type { AgentEvent, Venue } from "@covia/covia-sdk";
 
 export interface AgentLiveActivity {
   kind: "inference" | "tool";
   /** Tool name, when kind === "tool". */
   label?: string;
+}
+
+/** The turn the agent is running, or has just finished, in one session. */
+export interface AgentLiveTurn {
+  sessionId: string;
+  /** The reply's text so far, or null while none has arrived. Venues before
+   *  covia 0.13 never send any. */
+  text: string | null;
+  /** Null while the turn runs. Once it ends, the `detailVersion` its end
+   *  raised: sessions read at that version or later hold the recorded reply. */
+  endedVersion: number | null;
 }
 
 export interface AgentLiveEventsResult {
@@ -19,9 +30,38 @@ export interface AgentLiveEventsResult {
   /** Current in-flight tool/inference activity, or null when nothing is
    *  in flight. */
   activity: AgentLiveActivity | null;
+  /** The latest turn seen on the stream, or null before any. */
+  turn: AgentLiveTurn | null;
 }
 
-const IDLE: AgentLiveEventsResult = { live: false, detailVersion: 0, activity: null };
+const IDLE: AgentLiveEventsResult = { live: false, detailVersion: 0, activity: null, turn: null };
+
+/** The turn after `evt`. The venue names the session on every event inside a
+ *  turn, so a stream opened part-way through one still finds its place. */
+function nextTurn(turn: AgentLiveTurn | null, evt: AgentEvent, version: number): AgentLiveTurn | null {
+  const { sessionId } = evt as { sessionId?: unknown };
+  if (typeof sessionId !== "string" || !sessionId) return turn;
+  const running: AgentLiveTurn =
+    turn && turn.endedVersion === null && turn.sessionId === sessionId && evt.type !== "cycle:start"
+      ? turn
+      : { sessionId, text: null, endedVersion: null };
+  switch (evt.type) {
+    case "cycle:end":
+      return { ...running, endedVersion: version };
+    case "inference:progress":
+      // Each event holds the whole text so far. A nested frame's text
+      // (`depth`) is the agent's own working, not its reply.
+      return evt.content && !evt.depth ? { ...running, text: evt.content } : running;
+    case "inference:end":
+      // The finished text, only where it was already being shown: a venue that
+      // sends no progress shows the reply once it is recorded, as before.
+      return running.text !== null && typeof evt.content === "string" && evt.content && !evt.depth
+        ? { ...running, text: evt.content }
+        : running;
+    default:
+      return running;
+  }
+}
 
 /** The stream's state, filed under the subscription it came from. */
 type LiveState = AgentLiveEventsResult & { venue: Venue | null; agentId: string | null };
@@ -77,6 +117,10 @@ export function useAgentLiveEvents(
           ) {
             publish((current) => ({ detailVersion: current.detailVersion + 1 }));
           }
+          publish((current) => {
+            const turn = nextTurn(current.turn, evt, current.detailVersion);
+            return turn === current.turn ? {} : { turn };
+          });
 
           if (evt.type === "inference:start") publish(() => ({ activity: { kind: "inference" } }));
           else if (evt.type === "inference:end") publish(() => ({ activity: null }));
@@ -89,7 +133,7 @@ export function useAgentLiveEvents(
         // connection, or any other failure — fall through to the finally
         // block, which reverts `live` unless this effect is cleaning up.
       } finally {
-        if (!cancelled) publish(() => ({ live: false }));
+        if (!cancelled) publish(() => ({ live: false, turn: null }));
       }
     })();
 
@@ -104,5 +148,6 @@ export function useAgentLiveEvents(
     live: current ? state.live : IDLE.live,
     detailVersion: current ? state.detailVersion : IDLE.detailVersion,
     activity: current ? state.activity : IDLE.activity,
+    turn: current ? state.turn : IDLE.turn,
   };
 }

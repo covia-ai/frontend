@@ -12,6 +12,7 @@ import {
 import {
   AgentStatus,
   NotFoundError,
+  UnsupportedVenueFeatureError,
   type ChatSession,
   type Venue,
 } from "@covia/covia-sdk";
@@ -21,6 +22,7 @@ import { useCurrentAuth } from "@/hooks/use-auth";
 import { revalidateVenueOnFailure, useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
 import {
   findWaitingChats,
+  hasStopRequested,
   hasStoppedWaiting,
   pendingChatSessionId,
   usePendingChats,
@@ -32,9 +34,11 @@ import { agentSessionsToSessions } from "@/lib/agent-sessions";
 import { jobFailure, notifyError, notifySuccess, notifyWarning } from "@/lib/notify";
 import { agentConfigsEqual, type AgentConfigSaveOutcome } from "@/lib/agent-settings";
 import { gtmEvent } from "@/lib/utils";
-import { describeSendFailure, dispatchAgentMessage, sendAgentChat } from "@/lib/agent-chat";
+import { describeSendFailure, dispatchAgentMessage, isCancelledSend, sendAgentChat } from "@/lib/agent-chat";
 import { useAgentForkProvenance } from "@/hooks/use-agent-fork-provenance";
 import { useAgentLiveEvents } from "@/hooks/use-agent-live-events";
+import { useVenueRead } from "@/hooks/use-venue-read";
+import { getVenueStatus } from "@/lib/venue-registry";
 import { ACCEPT_TASKS } from "@/lib/agent-tasks";
 
 const POLL_INTERVAL_MS = 3000;
@@ -61,7 +65,8 @@ const agentKey = (venue: Venue, agentId: string): AgentKey => `${venueScope(venu
 
 type ListSlot = { venue: Venue; list: AgentListItem[] };
 type DetailSlot = { key: AgentKey; detail: AgentDetail | null; error: boolean };
-type SessionsSlot = { key: AgentKey; sessions: Session[] };
+/** `version`: the live stream's `detailVersion` when the read was made. */
+type SessionsSlot = { key: AgentKey; sessions: Session[]; version: number };
 type ChatSlot = { key: AgentKey; session: ChatSession | null; newChatRequested: boolean };
 type DraftSlot = { key: AgentKey; text: string };
 /** A message whose send failed, kept in its conversation so it can be retried
@@ -73,6 +78,8 @@ type FailedSendSlot = {
   text: string;
   reason: string;
   turnsAtSend: number;
+  /** The user stopped the turn, so there is no failure to explain. */
+  stopped: boolean;
 };
 
 /**
@@ -117,6 +124,7 @@ export function useAgentExplorer(
   const [newChatModelSlot, setNewChatModelSlot] = useState<{ key: AgentKey; model: string } | null>(null);
   const [triggeringKey, setTriggeringKey] = useState<AgentKey | null>(null);
   const [forking, setForking] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const listRequest = useRef(0);
   const detailRequests = useRef(new Map<AgentKey, number>());
   const sessionRequests = useRef(new Map<AgentKey, number>());
@@ -144,7 +152,20 @@ export function useAgentExplorer(
   const messageText = draft && draft.key === currentKey ? draft.text : "";
   const triggering = triggeringKey !== null && triggeringKey === currentKey;
 
-  const { live, detailVersion, activity } = useAgentLiveEvents(venue, selectedAgentId);
+  const { live, detailVersion, activity, turn } = useAgentLiveEvents(venue, selectedAgentId);
+  const detailVersionRef = useRef(0);
+  useEffect(() => {
+    detailVersionRef.current = detailVersion;
+  }, [detailVersion]);
+
+  // Stopping a turn needs covia 0.13, the first venue to report `venueVersion`.
+  const { data: canStopTurns } = useVenueRead<boolean>({
+    venue,
+    initial: false,
+    notify: false,
+    failureTitle: "Unable to read the venue's version",
+    load: async (target) => (await getVenueStatus(target))?.venueVersion !== undefined,
+  });
 
   const scope = venueScope(venue);
   const allChats = usePendingChats((state) => state.pendingChats);
@@ -153,6 +174,7 @@ export function useAgentExplorer(
   const attachSessionId = usePendingChats((state) => state.attachSessionId);
   const attachJobId = usePendingChats((state) => state.attachJobId);
   const stopWaitingFor = usePendingChats((state) => state.stopWaiting);
+  const setStopRequested = usePendingChats((state) => state.setStopRequested);
   const clearPendingChat = usePendingChats((state) => state.clearPendingChat);
   const recordForkProvenance = useAgentForkProvenance((state) => state.record);
 
@@ -243,9 +265,10 @@ export function useAgentExplorer(
       if (!venue || !agentId) return Promise.resolve();
       const key = agentKey(venue, agentId);
       const stillCurrent = nextRequest(sessionRequests.current, key);
+      const version = detailVersionRef.current;
       const publish = (list: Session[]) =>
         setSessionsSlot((previous) =>
-          landing.replace() || previous?.key === key ? { key, sessions: list } : previous,
+          landing.replace() || previous?.key === key ? { key, sessions: list, version } : previous,
         );
       return venue.agents
         .listSessions(agentId, { offset: 0, limit: SESSION_LIMIT })
@@ -343,7 +366,28 @@ export function useAgentExplorer(
     [pendingChats, selectedAgentId, selectedSessionId],
   );
   const pendingChat: PendingChat | null = waitingChats[0] ?? null;
-  const sending = waitingChats.length > 0;
+
+  // The turn running in the conversation on screen, whoever asked for it: this
+  // page, another tab, or this page before a reload.
+  const liveTurn = turn && sameCoviaId(turn.sessionId, selectedSessionId) ? turn : null;
+  const turnRunning = canStopTurns && liveTurn !== null && liveTurn.endedVersion === null;
+  // Shown until sessions read after the turn's end arrive with the recorded
+  // reply, so the text neither blinks out nor appears twice.
+  const liveReply =
+    liveTurn &&
+    (liveTurn.endedVersion === null || (sessionsSlot?.version ?? 0) < liveTurn.endedVersion)
+      ? liveTurn.text
+      : null;
+  const replyingRef = useRef(false);
+  useEffect(() => {
+    replyingRef.current = liveReply !== null;
+  }, [liveReply]);
+  const sending = waitingChats.length > 0 || turnRunning;
+  // The conversation whose turn the stop control stops. Without one (an older
+  // venue, or a new chat not yet accepted) it only stops this page's wait.
+  const stopSessionId = canStopTurns
+    ? pendingChat?.sessionId ?? (turnRunning ? selectedSessionId : null)
+    : null;
 
   const setMessageText = useCallback(
     (text: string) => {
@@ -689,6 +733,8 @@ export function useAgentExplorer(
         }),
       agentStatus: () => venue.agents.info(agentId).then((info) => info.status),
       stoppedWaiting: () => hasStoppedWaiting(chat),
+      stopRequested: () => hasStopRequested(chat),
+      replying: () => replyingRef.current,
     })
       .then(async (result) => {
         if (!targetSessionId && result?.sessionId) {
@@ -702,21 +748,68 @@ export function useAgentExplorer(
         void refreshAgentList();
       })
       .catch((error: unknown) => {
-        revalidateVenueOnFailure(venue, auth, error);
+        const stopped = hasStopRequested(chat) && isCancelledSend(error);
+        if (!stopped) revalidateVenueOnFailure(venue, auth, error);
+        // A stopped turn with follow-ups queued behind it is passed by: the
+        // conversation goes on with the next one.
+        const passedBy =
+          stopped &&
+          findWaitingChats(
+            usePendingChats.getState().pendingChats.filter((other) => other.scope === scope && other.id !== chat.id),
+            agentId,
+            targetSessionId,
+          ).length > 0;
         // Keep the message in its conversation, marked failed, with Retry and
         // Edit — rather than silently dropping it back into the composer.
-        setFailedSlot({
-          key,
-          sessionId: targetSessionId,
-          text,
-          reason: describeSendFailure(error, venue.venueId),
-          turnsAtSend,
-        });
+        if (!passedBy) {
+          setFailedSlot({
+            key,
+            sessionId: targetSessionId,
+            text,
+            reason: stopped ? "" : describeSendFailure(error, venue.venueId),
+            turnsAtSend,
+            stopped,
+          });
+        }
         // The venue may have kept the message before the turn failed; re-read
         // so the transcript shows what it actually holds.
         void refreshSessions(agentId);
       })
       .finally(() => clearPendingChat(chat));
+  };
+
+  // Stops the turn the agent is running in the conversation on screen, leaving
+  // the agent active and any follow-ups queued. `cancelled: false` means the
+  // turn had already finished, or not begun: there is then nothing left to
+  // wait for here, and any reply still lands in the session.
+  const stopTurn = () => {
+    if (!venue || !selectedAgentId || !stopSessionId || stopping) return;
+    const agentId = selectedAgentId;
+    const conversation = { scope, agentId, sessionId: stopSessionId };
+    const chat = pendingChat;
+    const nothingStopped = () => {
+      setStopRequested(conversation, false);
+      if (chat) stopWaitingFor(chat);
+      void refreshSessions(agentId);
+    };
+    setStopping(true);
+    // Before the call: the chat's job can end before the stop is answered.
+    setStopRequested(conversation, true);
+    venue.agents
+      .cancelTurn(agentId, stopSessionId)
+      .then(({ cancelled }) => {
+        if (!cancelled) nothingStopped();
+      })
+      .catch((error: unknown) => {
+        if (error instanceof UnsupportedVenueFeatureError) {
+          nothingStopped();
+          return;
+        }
+        setStopRequested(conversation, false);
+        const { reason, jobHref } = jobFailure(error, venue.venueId);
+        notifyError("Unable to stop the reply", reason, venue.baseUrl, jobHref);
+      })
+      .finally(() => setStopping(false));
   };
 
   // Stops waiting for the reply on screen without stopping the agent: the
@@ -744,6 +837,7 @@ export function useAgentExplorer(
     ? {
         text: failed.text,
         reason: failed.reason,
+        stopped: failed.stopped,
         // The venue recorded the message before the turn failed, so the
         // transcript already shows it and only the reply is missing.
         recorded: hasUserTurnSince(currentSession?.conversation, failed.turnsAtSend, failed.text),
@@ -795,6 +889,7 @@ export function useAgentExplorer(
     pendingChat,
     pendingEchoes,
     sending,
+    liveReply,
     activity,
     canSend,
     failedSend,
@@ -814,7 +909,11 @@ export function useAgentExplorer(
     startNewChat,
     selectSession,
     send,
-    stopWaiting,
+    // What the stop control does here: stop the agent's turn, or only this
+    // page's wait for it.
+    stopsTurn: stopSessionId !== null,
+    stopping,
+    stop: stopSessionId !== null ? stopTurn : stopWaiting,
   };
 }
 
