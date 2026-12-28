@@ -26,7 +26,7 @@ import { Badge } from "./ui/badge";
 import { venueScope } from "@/lib/venue-scope";
 import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
 import { useVenueRead } from "@/hooks/use-venue-read";
-import { hasStoppedWaiting, usePendingChats } from "@/hooks/use-pending-chats";
+import { hasStoppedWaiting, hasStopRequested, usePendingChats } from "@/hooks/use-pending-chats";
 import type { AgentListItem } from "@/config/types";
 import { jobFailure, notifyError, notifySuccess, notifyWarning } from "@/lib/notify";
 import { KNOWN_LLM_KEYS, LLM_PROVIDERS } from "@/config/llm-providers";
@@ -162,6 +162,7 @@ export const AIPrompt = ({ fixedAgentId, onChatStarted, starters, variant = "pag
         }),
       agentStatus: () => venue.agents.info(agentId).then((info) => info.status),
       stoppedWaiting: () => hasStoppedWaiting(chat),
+      stopRequested: () => hasStopRequested(chat),
     })
       .then((result) => {
         if (!named && result?.sessionId) attachSessionId(chat, result.sessionId);

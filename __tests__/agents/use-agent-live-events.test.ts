@@ -8,7 +8,7 @@ function makeVenue(eventsImpl: (agentId: string, options: { signal?: AbortSignal
 describe("useAgentLiveEvents", () => {
   it("returns the idle default when there is no venue or agentId", () => {
     const { result } = renderHook(() => useAgentLiveEvents(null, null));
-    expect(result.current).toEqual({ live: false, detailVersion: 0, activity: null });
+    expect(result.current).toEqual({ live: false, detailVersion: 0, activity: null, turn: null });
   });
 
   it("sets live on the first frame without bumping detailVersion", async () => {
@@ -177,11 +177,64 @@ describe("useAgentLiveEvents", () => {
     await waitFor(() => expect(result.current.live).toBe(true));
 
     rerender({ agentId: "a2" });
-    expect(result.current).toEqual({ live: false, detailVersion: 0, activity: null });
+    expect(result.current).toEqual({ live: false, detailVersion: 0, activity: null, turn: null });
 
     await act(async () => {
       releaseSecond();
     });
     await waitFor(() => expect(result.current.live).toBe(true));
+  });
+
+  // Replays `frames` on one stream and reports the hook's result after them.
+  async function after(frames: object[]) {
+    const venue = makeVenue(async function* () {
+      yield* frames;
+      await new Promise(() => {});
+    });
+    const { result } = renderHook(() => useAgentLiveEvents(venue, "a1"));
+    await waitFor(() => expect(result.current.live).toBe(true));
+    return result.current;
+  }
+  const status = { type: "status", status: "RUNNING" };
+  const inTurn = { sessionId: "s1", run: 1, cycle: 1 };
+
+  it("replaces the reply's text with each progress event, for the turn's own session", async () => {
+    const { turn } = await after([
+      status,
+      { type: "cycle:start", ...inTurn },
+      { type: "inference:start", ...inTurn },
+      { type: "inference:progress", ...inTurn, content: "Hel" },
+      { type: "inference:progress", ...inTurn },
+      { type: "inference:progress", ...inTurn, content: "Hello" },
+      { type: "inference:progress", ...inTurn, content: "a nested step", depth: 1 },
+    ]);
+    expect(turn).toEqual({ sessionId: "s1", text: "Hello", endedVersion: null });
+  });
+
+  it("finds its place in a turn that was already running when the stream opened", async () => {
+    const { turn } = await after([status, { type: "inference:progress", ...inTurn, content: "part" }]);
+    expect(turn).toEqual({ sessionId: "s1", text: "part", endedVersion: null });
+  });
+
+  it("marks the turn's end with the version its refresh will carry, and starts the next one empty", async () => {
+    const frames = [
+      status,
+      { type: "inference:progress", ...inTurn, content: "part" },
+      { type: "cycle:end", ...inTurn, ms: 5 },
+    ];
+    const ended = await after(frames);
+    expect(ended.turn).toEqual({ sessionId: "s1", text: "part", endedVersion: 1 });
+    expect(ended.detailVersion).toBe(1);
+    const next = await after([...frames, { type: "cycle:start", ...inTurn, cycle: 2 }]);
+    expect(next.turn).toEqual({ sessionId: "s1", text: null, endedVersion: null });
+  });
+
+  it("holds no text for a venue that sends no progress", async () => {
+    const { turn } = await after([
+      status,
+      { type: "cycle:start", ...inTurn },
+      { type: "inference:end", ...inTurn, ms: 5, content: "the whole reply" },
+    ]);
+    expect(turn?.text).toBeNull();
   });
 });

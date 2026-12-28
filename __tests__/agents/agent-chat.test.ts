@@ -341,3 +341,32 @@ describe("coded send failures (covia 0.13)", () => {
     expect(describeSendFailure(new JobFailedError({ id: "0x3", error: "boom" }))).toBe("boom");
   });
 });
+
+describe("a send whose turn the user stopped", () => {
+  beforeEach(() => jest.clearAllMocks());
+  const ended = (status: RunStatus) => new JobFailedError({ id: "0x1", status, error: "ended" });
+  const send = (error: Error, stopRequested: boolean) =>
+    dispatchAgentMessage({ ...common, text: "hi", send: () => Promise.reject(error), stopRequested: () => stopRequested })
+      .catch((caught: unknown) => caught);
+
+  it("is not reported as a failure", async () => {
+    const error = ended(RunStatus.CANCELLED);
+    await expect(send(error, true)).resolves.toBe(error);
+    expect(notifyError).not.toHaveBeenCalled();
+    expect(gtmEvent.sendAgentMessageFailed).not.toHaveBeenCalled();
+  });
+
+  it("is reported when it failed for real, or was cancelled by something else", async () => {
+    await send(ended(RunStatus.FAILED), true);
+    await send(ended(RunStatus.CANCELLED), false);
+    expect(notifyError).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives no slow warning while the reply is arriving", async () => {
+    jest.useFakeTimers();
+    void dispatchAgentMessage({ ...common, text: "hi", slowAfterMs: 10, send: () => new Promise(() => {}), replying: () => true });
+    await jest.advanceTimersByTimeAsync(20);
+    expect(notifyWarning).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+});

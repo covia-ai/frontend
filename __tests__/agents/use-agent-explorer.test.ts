@@ -655,6 +655,7 @@ describe("useAgentExplorer — composer", () => {
         text: "summarise",
         reason: "upstream model unavailable",
         recorded: false,
+        stopped: false,
       }),
     );
     // Not silently dropped back into the composer.
@@ -689,7 +690,7 @@ describe("useAgentExplorer — composer", () => {
       result.current.send();
     });
     await waitFor(() =>
-      expect(result.current.failedSend).toEqual({ text: "summarise", reason: "tool loop failed", recorded: true }),
+      expect(result.current.failedSend).toEqual({ text: "summarise", reason: "tool loop failed", recorded: true, stopped: false }),
     );
 
     act(() => result.current.editFailedSend());

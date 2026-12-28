@@ -16,6 +16,8 @@ export type FailureExplanation = {
 export type FailureFacts = {
   errorCode?: string;
   info?: Record<string, unknown>;
+  /** The failure's own text, where the explanation is shown without it. */
+  error?: string;
 };
 
 function infoText(info: Record<string, unknown> | undefined, key: string): string | undefined {
@@ -23,19 +25,52 @@ function infoText(info: Record<string, unknown> | undefined, key: string): strin
   return typeof value === "string" && value.trim() ? value : undefined;
 }
 
+/** "openai (gpt-x)", or whichever of the two is known. */
+function providerName(info: Record<string, unknown> | undefined): string {
+  const provider = infoText(info, "provider");
+  const model = infoText(info, "model");
+  return provider && model ? `${provider} (${model})` : provider ?? model ?? "The model provider";
+}
+
 /** The explanation for a known failure code, or null for none or an unknown one. */
-export function explainFailureCode({ errorCode, info }: FailureFacts): FailureExplanation | null {
+export function explainFailureCode({ errorCode, info, error }: FailureFacts): FailureExplanation | null {
   switch (errorCode) {
     case ErrorCodes.MODEL_DECLINED: {
-      const provider = infoText(info, "provider");
-      const model = infoText(info, "model");
       const category = infoText(info, "category");
-      const who = provider && model ? `${provider} (${model})` : provider ?? model ?? "The model provider";
       return {
         summary: "The model provider declined this message",
         hint:
-          `${who} declined to answer${category ? ` (${category})` : ""}. ` +
+          `${providerName(info)} declined to answer${category ? ` (${category})` : ""}. ` +
           "The conversation can continue: the model sees a notice in place of the declined message.",
+      };
+    }
+    case ErrorCodes.MODEL_NOT_SENT:
+      return {
+        summary: "The model provider could not be reached",
+        hint: `${providerName(info)} received nothing, so it is safe to try again.`,
+      };
+    case ErrorCodes.MODEL_NO_RESPONSE:
+      return {
+        summary: "The model's reply did not finish",
+        hint:
+          "The connection broke or timed out. " +
+          `${providerName(info)} may still have run the request and charged for it.`,
+      };
+    case ErrorCodes.MODEL_PROVIDER_ERROR: {
+      const status = info?.httpStatus;
+      const wait = info?.retryAfter;
+      // The venue's text already names the provider, the status and the
+      // provider's own reason.
+      const reason = error?.replace(/^Transition failed:\s*/, "").trim().replace(/\.$/, "");
+      const said = reason ||
+        `${providerName(info)} could not answer${typeof status === "number" ? ` (HTTP ${status})` : ""}`;
+      return {
+        summary: "The model provider returned an error",
+        hint:
+          `${said}.` +
+          (typeof wait === "number" && wait > 0
+            ? ` Wait ${wait} second${wait === 1 ? "" : "s"} before trying again.`
+            : ""),
       };
     }
     case ErrorCodes.AGENT_UNKNOWN_SESSION:
@@ -67,7 +102,15 @@ export function failureFacts(error: unknown): FailureFacts {
 
 /** An error's known failure code as one sentence, or null when it has none. */
 export function explainFailure(error: unknown): string | null {
-  const explained = explainFailureCode(failureFacts(error));
+  const failed =
+    error instanceof JobFailedError ? error
+      : error instanceof Error && error.cause instanceof JobFailedError ? error.cause
+        : null;
+  const reason = failed?.jobData.error;
+  const explained = explainFailureCode({
+    ...failureFacts(error),
+    ...(typeof reason === "string" ? { error: reason } : {}),
+  });
   if (!explained) return null;
   return explained.hint ? `${explained.summary}. ${explained.hint}` : `${explained.summary}.`;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Check, MessageSquare, Pencil, Plus, Send, Square, X } from "lucide-react";
 import { AgentStatus } from "@covia/covia-sdk";
 import { Button } from "@/components/ui/button";
@@ -16,10 +16,11 @@ import {
 import { AgentConversation } from "@/components/AgentConversation";
 import { SessionModelPicker } from "@/components/agent-explorer/SessionModelPicker";
 import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
+import { useTranscriptScroll } from "@/hooks/use-transcript-scroll";
 import type { AgentExplorerController } from "@/hooks/use-agent-explorer";
 import type { Session } from "@/config/types";
 import { defaultSessionTitle, formatSessionLabel } from "@/lib/agent-sessions";
-import { agentSendingPlaceholder } from "@/lib/agent-chat";
+import { agentSendingPlaceholder, stopControlHint } from "@/lib/agent-chat";
 import { agentDisplay } from "@/lib/agent-display";
 import { cn, SUGGESTION_PLACEHOLDER_CLASS } from "@/lib/utils";
 
@@ -39,6 +40,7 @@ export function AgentChatSurface({ controller }: { controller: AgentExplorerCont
     setMessageText,
     pendingEchoes,
     sending,
+    liveReply,
     activity,
     canSend,
     failedSend,
@@ -50,7 +52,9 @@ export function AgentChatSurface({ controller }: { controller: AgentExplorerCont
     startNewChat,
     selectSession,
     send,
-    stopWaiting,
+    stopsTurn,
+    stopping,
+    stop,
   } = controller;
   const venue = useAuthenticatedVenue();
 
@@ -75,12 +79,11 @@ export function AgentChatSurface({ controller }: { controller: AgentExplorerCont
     stopRenaming();
   };
 
-  const hasFailedSend = failedSend !== null;
-  useEffect(() => {
-    if (transcriptRef.current) {
-      transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
-    }
-  }, [currentSession?.conversation.length, sending, hasFailedSend]);
+  useTranscriptScroll(
+    transcriptRef,
+    `${currentSession?.conversation.length ?? 0}:${sending}:${failedSend !== null}`,
+    liveReply,
+  );
 
   if (!selectedAgentDetail) return null;
 
@@ -205,6 +208,7 @@ export function AgentChatSurface({ controller }: { controller: AgentExplorerCont
         session={currentSession}
         pendingEchoes={pendingEchoes}
         waiting={sending}
+        liveReply={liveReply}
         failedSend={failedSend}
         onRetry={canSend ? retrySend : undefined}
         onEditFailed={editFailedSend}
@@ -219,7 +223,7 @@ export function AgentChatSurface({ controller }: { controller: AgentExplorerCont
             data-testid="composer-input"
             placeholder={
               sending
-                ? agentSendingPlaceholder(activity)
+                ? agentSendingPlaceholder(activity, liveReply !== null)
                 : canSend
                   ? `Message ${selectedAgentDetail.agentId}…`
                   : `${selectedAgentDetail.status} — cannot send`
@@ -242,21 +246,22 @@ export function AgentChatSurface({ controller }: { controller: AgentExplorerCont
             disabled={!canSend}
           />
           {sending && !messageText.trim() ? (
-            // Stops only this page's wait: the agent keeps working and its
-            // reply still lands in the session.
+            // Stops the agent's turn; on venues before covia 0.13, only this
+            // page's wait for it.
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   data-testid="composer-stop"
-                  aria-label="Stop waiting for the reply"
+                  aria-label={stopsTurn ? "Stop the reply" : "Stop waiting for the reply"}
                   size="sm"
                   variant="secondary"
-                  onClick={stopWaiting}
+                  onClick={stop}
+                  disabled={stopping}
                 >
                   <Square size={12} className="fill-current" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Stop waiting. The agent keeps working, and its reply will appear here.</TooltipContent>
+              <TooltipContent>{stopControlHint(stopsTurn)}</TooltipContent>
             </Tooltip>
           ) : (
             <Tooltip>

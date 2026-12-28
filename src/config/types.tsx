@@ -28,6 +28,9 @@ export interface SessionMessage {
    /** The job that delivered this turn (chat/request intake), when the venue
     *  recorded it — links the conversation back to the calling job. */
    jobId?: string;
+   /** True on a reply that broke off part-way: its turn was stopped, or its
+    *  model call failed (covia 0.13). */
+   interrupted?: boolean;
 }
 
 export interface Session {

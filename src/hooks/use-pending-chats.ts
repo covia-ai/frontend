@@ -36,6 +36,9 @@ export type PendingChat = {
   // the thinking indicator, but its job runs on and the reply still lands in
   // the session.
   stoppedWaiting?: boolean;
+  // The user asked the venue to stop this conversation's turn: if the chat's
+  // job then ends cancelled, that is the stop, not a failure.
+  stopRequested?: boolean;
 };
 
 type PendingChatsStore = {
@@ -46,6 +49,12 @@ type PendingChatsStore = {
   attachSessionId: (chat: PendingChat, sessionId: string) => void;
   attachJobId: (chat: PendingChat, jobId: string) => void;
   stopWaiting: (chat: PendingChat) => void;
+  // Every chat in the conversation, since any of them may be the one the
+  // running turn is answering.
+  setStopRequested: (
+    conversation: Pick<PendingChat, "scope" | "agentId"> & { sessionId: string },
+    requested: boolean,
+  ) => void;
   clearPendingChat: (chat: PendingChat) => void;
 };
 
@@ -78,6 +87,15 @@ export const usePendingChats = create<PendingChatsStore>((set) => ({
     set((state) => ({
       pendingChats: state.pendingChats.map((c) =>
         c.id === chat.id ? { ...c, stoppedWaiting: true } : c
+      ),
+    })),
+
+  setStopRequested: ({ scope, agentId, sessionId }, requested) =>
+    set((state) => ({
+      pendingChats: state.pendingChats.map((c) =>
+        c.scope === scope && c.agentId === agentId && sameCoviaId(c.sessionId, sessionId)
+          ? { ...c, stopRequested: requested }
+          : c
       ),
     })),
 
@@ -124,5 +142,12 @@ export function pendingChatSessionId(chat: PendingChat): string | null {
 export function hasStoppedWaiting(chat: PendingChat): boolean {
   return usePendingChats.getState().pendingChats.some(
     (c) => c.id === chat.id && c.stoppedWaiting === true
+  );
+}
+
+// Whether the user has asked to stop this chat's turn, read at call time.
+export function hasStopRequested(chat: PendingChat): boolean {
+  return usePendingChats.getState().pendingChats.some(
+    (c) => c.id === chat.id && c.stopRequested === true
   );
 }

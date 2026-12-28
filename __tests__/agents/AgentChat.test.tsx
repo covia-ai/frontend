@@ -69,7 +69,10 @@ function controller(overrides: Record<string, unknown> = {}) {
     startNewChat: jest.fn(),
     selectSession: jest.fn(),
     send: jest.fn(),
-    stopWaiting: jest.fn(),
+    liveReply: null,
+    stopsTurn: false,
+    stopping: false,
+    stop: jest.fn(),
     ...overrides,
   } as ReturnType<typeof useAgentExplorer>;
 }

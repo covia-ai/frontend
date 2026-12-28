@@ -1,4 +1,4 @@
-import { AgentStatus, type AgentSessionSettings, type Venue } from "@covia/covia-sdk";
+import { AgentStatus, JobFailedError, RunStatus, type AgentSessionSettings, type Venue } from "@covia/covia-sdk";
 import { errorMessage } from "@/lib/errors";
 import { jobFailure, notifyError, notifyWarning } from "@/lib/notify";
 import { gtmEvent } from "@/lib/utils";
@@ -96,10 +96,18 @@ function inTurn<T>(key: string, step: () => Promise<T>): Promise<T> {
 /** Composer placeholder while a send is pending — reports the agent's live
  *  run-loop activity (from the venue's SSE tap) when available, falling
  *  back to a generic message on venues where it isn't. */
-export function agentSendingPlaceholder(activity: AgentLiveActivity | null): string {
+export function agentSendingPlaceholder(activity: AgentLiveActivity | null, replying = false): string {
   if (activity?.kind === "tool") return `Using tool ${activity.label ?? "…"}…`;
+  if (replying) return "Replying…";
   if (activity?.kind === "inference") return "Thinking…";
   return "Waiting for the agent's reply…";
+}
+
+/** What the composer's stop control does, for its tooltip. */
+export function stopControlHint(stopsTurn: boolean): string {
+  return stopsTurn
+    ? "Stop the reply. The agent stays active, and keeps what it has written so far."
+    : "Stop waiting. The agent keeps working, and its reply will appear here.";
 }
 
 // An external agent (A2A, another venue) takes one turn per session and
@@ -126,6 +134,11 @@ export function describeSendFailure(error: unknown, venueId?: string): string {
   return errorMessage(sendFailureReason(error, venueId));
 }
 
+/** Whether a send ended because its job was cancelled, as stopping its turn does. */
+export function isCancelledSend(error: unknown): boolean {
+  return error instanceof JobFailedError && error.jobData.status === RunStatus.CANCELLED;
+}
+
 type DispatchAgentMessageOptions = {
   agentId: string;
   text: string;
@@ -141,6 +154,11 @@ type DispatchAgentMessageOptions = {
    *  empty-reply warnings are then left out, since nobody is waiting. A
    *  failure is still reported. */
   stoppedWaiting?: () => boolean;
+  /** True once the user has asked to stop the turn: its cancelled job is then
+   *  what they asked for, not a failure to report. */
+  stopRequested?: () => boolean;
+  /** True while the reply's text is arriving: it is then not slow. */
+  replying?: () => boolean;
 };
 
 export async function dispatchAgentMessage({
@@ -152,6 +170,8 @@ export async function dispatchAgentMessage({
   slowAfterMs = AGENT_CHAT_SLOW_AFTER_MS,
   agentStatus,
   stoppedWaiting = () => false,
+  stopRequested = () => false,
+  replying = () => false,
 }: DispatchAgentMessageOptions): Promise<AgentChatResult> {
   const message = text.trim();
   // A slow reply is normal — a sleeping agent has to wake and run a full
@@ -160,7 +180,7 @@ export async function dispatchAgentMessage({
   // rejecting here just misreports a working agent (then invites a duplicate
   // send) while the eventual reply gets dropped.
   const slowTimer = setTimeout(() => {
-    if (stoppedWaiting()) return;
+    if (stoppedWaiting() || replying()) return;
     void (async () => {
       const status = await agentStatus?.().catch(() => undefined);
       if (status === AgentStatus.SUSPENDED) {
@@ -188,6 +208,7 @@ export async function dispatchAgentMessage({
     gtmEvent.sendAgentMessage(agentId);
     return result;
   } catch (error: unknown) {
+    if (stopRequested() && isCancelledSend(error)) throw error;
     gtmEvent.sendAgentMessageFailed(agentId, errorMessage(error));
     const { jobHref } = jobFailure(error, venueId);
     notifyError("Unable to send message", sendFailureReason(error, venueId), venueBaseUrl, jobHref);

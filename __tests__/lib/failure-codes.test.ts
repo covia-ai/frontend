@@ -48,3 +48,26 @@ describe("failureFacts / explainFailure", () => {
     expect(explainFailure("text")).toBeNull();
   });
 });
+
+describe("model call failures", () => {
+  const info = { provider: "openai", model: "gpt-x" };
+
+  it("says when the provider received nothing, so trying again is safe", () => {
+    expect(explainFailure(failedJob(ErrorCodes.MODEL_NOT_SENT, info))).toMatch(/openai \(gpt-x\) received nothing.*safe/i);
+  });
+
+  it("warns that an unfinished reply may have been charged for", () => {
+    expect(explainFailure(failedJob(ErrorCodes.MODEL_NO_RESPONSE, { model: "gpt-x" }))).toMatch(/gpt-x may still.*charged/i);
+  });
+
+  it("gives a provider error's status, its own words and how long to wait", () => {
+    const facts = { errorCode: ErrorCodes.MODEL_PROVIDER_ERROR, info: { ...info, httpStatus: 429, retryAfter: 7 } };
+    expect(explainFailureCode(facts)?.hint).toMatch(/openai \(gpt-x\).*HTTP 429.*7 seconds/);
+    expect(explainFailure(failedJob(facts.errorCode, facts.info))).toMatch(/raw reason\. Wait 7 seconds/);
+  });
+
+  it("leaves out what a provider error did not say", () => {
+    const hint = explainFailureCode({ errorCode: ErrorCodes.MODEL_PROVIDER_ERROR })?.hint;
+    expect(hint).not.toMatch(/HTTP|second|undefined/);
+  });
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import Link from "next/link";
 import { AgentStatus } from "@covia/covia-sdk";
 import { ArrowUpRight, Bot, Cpu, Loader2, MessageSquarePlus, RotateCcw, Send, Square } from "lucide-react";
@@ -23,8 +23,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAgentExplorer } from "@/hooks/use-agent-explorer";
 import { useCurrentAuth } from "@/hooks/use-auth";
 import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
+import { useTranscriptScroll } from "@/hooks/use-transcript-scroll";
 import { defaultSessionTitle, formatSessionLabel } from "@/lib/agent-sessions";
-import { agentSendingPlaceholder } from "@/lib/agent-chat";
+import { agentSendingPlaceholder, stopControlHint } from "@/lib/agent-chat";
 import { readSuspension } from "@/lib/agent-suspension";
 import { cn, SUGGESTION_PLACEHOLDER_CLASS } from "@/lib/utils";
 
@@ -56,6 +57,7 @@ export function AgentChat({ initialAgentId }: AgentChatProps) {
     setMessageText,
     pendingEchoes,
     sending,
+    liveReply,
     activity,
     canSend,
     failedSend,
@@ -67,14 +69,16 @@ export function AgentChat({ initialAgentId }: AgentChatProps) {
     startNewChat,
     selectSession,
     send,
-    stopWaiting,
+    stopsTurn,
+    stopping,
+    stop,
   } = controller;
 
-  const hasFailedSend = failedSend !== null;
-  useEffect(() => {
-    const transcript = transcriptRef.current;
-    if (transcript) transcript.scrollTop = transcript.scrollHeight;
-  }, [currentSession?.conversation.length, sending, hasFailedSend]);
+  useTranscriptScroll(
+    transcriptRef,
+    `${currentSession?.conversation.length ?? 0}:${sending}:${failedSend !== null}`,
+    liveReply,
+  );
 
   const sessionLabel = (session: (typeof sessions)[number]) =>
     session.title ?? defaultSessionTitle(session) ?? formatSessionLabel(session);
@@ -230,6 +234,7 @@ export function AgentChat({ initialAgentId }: AgentChatProps) {
         session={currentSession}
         pendingEchoes={pendingEchoes}
         waiting={sending}
+        liveReply={liveReply}
         failedSend={failedSend}
         onRetry={canSend ? retrySend : undefined}
         onEditFailed={editFailedSend}
@@ -245,7 +250,7 @@ export function AgentChat({ initialAgentId }: AgentChatProps) {
             aria-label={`Message ${selectedAgentId}`}
             placeholder={
               sending
-                ? agentSendingPlaceholder(activity)
+                ? agentSendingPlaceholder(activity, liveReply !== null)
                 : canSend
                   ? `Message ${selectedAgentId}…`
                   : "This agent cannot receive messages"
@@ -269,16 +274,17 @@ export function AgentChat({ initialAgentId }: AgentChatProps) {
           />
           <div className="flex items-center justify-end">
             {sending && !messageText.trim() ? (
-              // Stops only this page's wait: the agent keeps working and its
-              // reply still lands in the session.
+              // Stops the agent's turn; on venues before covia 0.13, only
+              // this page's wait for it.
               <Button
                 data-testid="clean-composer-stop"
                 size="icon"
                 variant="secondary"
                 className="size-9 rounded-full"
-                aria-label="Stop waiting for the reply"
-                title="Stop waiting. The agent keeps working, and its reply will appear here."
-                onClick={stopWaiting}
+                aria-label={stopsTurn ? "Stop the reply" : "Stop waiting for the reply"}
+                title={stopControlHint(stopsTurn)}
+                onClick={stop}
+                disabled={stopping}
               >
                 <Square size={14} className="fill-current" />
               </Button>
