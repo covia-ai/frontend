@@ -436,6 +436,29 @@ describe('AddNewAgent', () => {
     expect(screen.getByTestId('create-agent')).not.toBeDisabled();
   });
 
+  it('blocks a typed id the venue would refuse, for Create and Save as template', async () => {
+    const user = await renderAndOpenDialog();
+    expect(screen.queryByTestId('agent-id-problem')).not.toBeInTheDocument();
+    await fill(user, screen.getByPlaceholderText('e.g., Customer Support Agent'), 'My Agent');
+    expect(screen.queryByTestId('agent-id-problem')).not.toBeInTheDocument();
+
+    const idInput = screen.getByPlaceholderText('e.g., customer-support-agent');
+    await user.clear(idInput);
+    await fill(user, idInput, 'my agent!');
+
+    expect(idInput).toHaveAccessibleDescription(screen.getByTestId('agent-id-problem').textContent!);
+    expect(screen.getByTestId('create-agent')).toBeDisabled();
+    expect(screen.getByTestId('save-agent-template')).toBeDisabled();
+  });
+
+  it('asks for an id when the name gives none', async () => {
+    const user = await renderAndOpenDialog();
+    await fill(user, screen.getByPlaceholderText('e.g., Customer Support Agent'), '日本語');
+
+    expect(screen.getByTestId('agent-id-problem')).toBeInTheDocument();
+    expect(screen.getByTestId('create-agent')).toBeDisabled();
+  });
+
   it('stages a tool attached via the picker into the created agent config, with no venue read before creation', async () => {
     const user = await renderAndOpenDialog();
     await fill(user, screen.getByPlaceholderText('e.g., Customer Support Agent'), 'My Agent');

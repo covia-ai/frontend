@@ -107,7 +107,7 @@ describe("AgentProfile addressing", () => {
   it("moves to the fork's own URL once it is created", async () => {
     venueWithAgent(AGENT);
     mockVenue.agents.fork.mockResolvedValue({
-      agentId: "agent 1 fork",
+      agentId: "agent-1.copy",
       status: "SLEEPING",
       created: true,
       forkedFrom: AGENT.agentId,
@@ -115,10 +115,10 @@ describe("AgentProfile addressing", () => {
     await renderProfile();
 
     fireEvent.click(await screen.findByTestId("fork-agent-trigger"));
-    fireEvent.change(screen.getByTestId("fork-agent-id"), { target: { value: "agent 1 fork" } });
+    fireEvent.change(screen.getByTestId("fork-agent-id"), { target: { value: "agent-1.copy" } });
     fireEvent.click(screen.getByTestId("fork-agent-submit"));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/agents/agent/agent%201%20fork"));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/agents/agent/agent-1.copy"));
   });
 
   it("stays put when the venue rejects the fork", async () => {
