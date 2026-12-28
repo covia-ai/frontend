@@ -16,8 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ThemedJsonEditor } from "@/components/ThemedJsonEditor";
-import { DEFAULT_AGENT_ID } from "@/config/agents";
-import { isReservedAgentId } from "@/lib/agent-id";
+import { agentIdProblem, defaultForkId } from "@/lib/agent-id";
 import { SUGGESTION_PLACEHOLDER_CLASS } from "@/lib/utils";
 import { TONE_STYLES } from "@/lib/status";
 
@@ -85,16 +84,16 @@ type ForkAgentFormProps = Omit<ForkAgentDialogProps, "disabled"> & {
 };
 
 function ForkAgentForm({ sourceAgentId, forking, onFork, onForked }: ForkAgentFormProps) {
-  const [agentId, setAgentId] = useState(`${sourceAgentId}-fork`);
+  const [agentId, setAgentId] = useState(() => defaultForkId(sourceAgentId));
   const [includeTimeline, setIncludeTimeline] = useState(false);
   const [configOverride, setConfigOverride] = useState<Record<string, unknown>>({});
   const [showConfigOverride, setShowConfigOverride] = useState(false);
 
   const trimmedAgentId = agentId.trim();
-  const isReserved = isReservedAgentId(trimmedAgentId);
+  const idProblem = agentIdProblem(trimmedAgentId);
 
   const handleFork = async () => {
-    if (!trimmedAgentId || isReserved || forking) return;
+    if (idProblem || forking) return;
     const result = await onFork({
       agentId: trimmedAgentId,
       includeTimeline,
@@ -114,10 +113,16 @@ function ForkAgentForm({ sourceAgentId, forking, onFork, onForked }: ForkAgentFo
             className={SUGGESTION_PLACEHOLDER_CLASS}
             value={agentId}
             onChange={(e) => setAgentId(e.target.value)}
+            aria-invalid={idProblem !== null}
+            aria-describedby={idProblem ? "fork-agent-id-problem" : undefined}
           />
-          {isReserved && (
-            <p className={`text-sm ${TONE_STYLES.attention.text}`}>
-              &quot;{DEFAULT_AGENT_ID}&quot; is reserved. Choose another ID.
+          {idProblem && (
+            <p
+              id="fork-agent-id-problem"
+              data-testid="agent-id-problem"
+              className={`text-sm ${TONE_STYLES.attention.text}`}
+            >
+              {idProblem}
             </p>
           )}
         </div>
@@ -168,7 +173,7 @@ function ForkAgentForm({ sourceAgentId, forking, onFork, onForked }: ForkAgentFo
         <Button
           data-testid="fork-agent-submit"
           onClick={handleFork}
-          disabled={forking || !trimmedAgentId || isReserved}
+          disabled={forking || idProblem !== null}
         >
           {forking && <Loader2 size={14} className="mr-1 animate-spin" />}
           {forking ? "Forking…" : "Fork agent"}

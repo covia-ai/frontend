@@ -102,6 +102,34 @@ describe("ForkAgentDialog", () => {
     expect(onFork).not.toHaveBeenCalled();
   });
 
+  it("says why an id the venue would refuse can't be used, and forks once it is fixed", async () => {
+    const user = userEvent.setup();
+    const { onFork } = renderDialog();
+
+    await user.click(screen.getByTestId("fork-agent-trigger"));
+    const input = screen.getByTestId("fork-agent-id");
+    await user.clear(input);
+    await user.type(input, "my agent!");
+
+    expect(input).toHaveAccessibleDescription(screen.getByTestId("agent-id-problem").textContent!);
+    expect(screen.getByTestId("fork-agent-submit")).toBeDisabled();
+
+    await user.clear(input);
+    await user.type(input, "my-agent");
+    expect(screen.queryByTestId("agent-id-problem")).not.toBeInTheDocument();
+    await user.click(screen.getByTestId("fork-agent-submit"));
+    expect(onFork).toHaveBeenCalledWith(expect.objectContaining({ agentId: "my-agent" }));
+  });
+
+  it("forks an agent with an older id under a valid default", async () => {
+    const user = userEvent.setup();
+    const { onFork } = renderDialog({ sourceAgentId: "my agent!" });
+
+    await user.click(screen.getByTestId("fork-agent-trigger"));
+    await user.click(screen.getByTestId("fork-agent-submit"));
+    expect(onFork).toHaveBeenCalledWith(expect.objectContaining({ agentId: "my-agent-fork" }));
+  });
+
   it("disables submit while a fork is already in flight", async () => {
     const user = userEvent.setup();
     renderDialog({ forking: true });

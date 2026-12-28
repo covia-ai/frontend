@@ -19,7 +19,6 @@ import { jobFailure, notifyError, notifySuccess, notifyWarning } from "@/lib/not
 import { TONE_STYLES } from "@/lib/status";
 import { useAuthenticatedVenue } from "@/hooks/use-authenticated-venue";
 import { LLM_PROVIDERS } from "@/config/llm-providers";
-import { DEFAULT_AGENT_ID } from "@/config/agents";
 import { AlertTriangle, BookmarkPlus, Wrench } from "lucide-react";
 import Link from "next/link";
 import { gtmEvent, SUGGESTION_PLACEHOLDER_CLASS } from "@/lib/utils";
@@ -44,7 +43,7 @@ import {
   type AgentCap,
   type AgentCapsMode,
 } from "@/lib/agent-caps";
-import { isReservedAgentId, slugifyAgentId } from "@/lib/agent-id";
+import { agentIdProblem, slugifyAgentId } from "@/lib/agent-id";
 import { agentChatPath } from "@/lib/routes";
 import { acceptTasksOverride, watchSubmittedTask } from "@/lib/agent-tasks";
 import {
@@ -193,7 +192,8 @@ function AddNewAgentForm({
   const [apiKeyInput, setApiKeyInput] = useState("");
 
   const resolvedAgentId = agentId.trim() || slugifyAgentId(agentName);
-  const agentIdReserved = isReservedAgentId(resolvedAgentId);
+  // An untouched form has no id yet, which is not a mistake to point out.
+  const idProblem = agentName.trim() || resolvedAgentId ? agentIdProblem(resolvedAgentId) : null;
 
   // The venue's stored secret names, so the model picker knows which
   // providers already have a key.
@@ -253,7 +253,7 @@ function AddNewAgentForm({
   const keyMissing = needsKey && !apiKeyInput.trim();
   const customOperationMissing =
     llmProvider === CUSTOM_PROVIDER_OPTION && !customProviderOperation.trim();
-  const formIncomplete = !venue || !agentName.trim() || agentIdReserved || customOperationMissing;
+  const formIncomplete = !venue || !agentName.trim() || idProblem !== null || customOperationMissing;
 
   const buildAgentConfig = (): AgentConfigInput => {
     // Caps are sent explicitly whenever the form decides them: unrestricted
@@ -308,8 +308,8 @@ function AddNewAgentForm({
       notifyWarning(`Enter an API key for ${provider?.label ?? "this provider"}, or add one in Secrets`);
       return;
     }
-    if (agentIdReserved) {
-      notifyWarning(`"${DEFAULT_AGENT_ID}" is reserved for the workspace prompt bar — pick another id`);
+    if (idProblem) {
+      notifyWarning(idProblem);
       return;
     }
     setCreating(true);
@@ -423,11 +423,17 @@ function AddNewAgentForm({
                   setAgentId(e.target.value);
                   setAgentIdEdited(true);
                 }}
+                aria-invalid={idProblem !== null}
+                aria-describedby={idProblem ? "agent-id-problem" : undefined}
               />
-              {agentIdReserved ? (
-                <p className={`flex items-center gap-1 text-sm ${TONE_STYLES.attention.text}`}>
-                  <AlertTriangle size={14} />
-                  &quot;{DEFAULT_AGENT_ID}&quot; is reserved. Choose another ID.
+              {idProblem ? (
+                <p
+                  id="agent-id-problem"
+                  data-testid="agent-id-problem"
+                  className={`flex items-center gap-1 text-sm ${TONE_STYLES.attention.text}`}
+                >
+                  <AlertTriangle size={14} className="shrink-0" />
+                  {idProblem}
                 </p>
               ) : (
                 <p className="text-sm text-muted-foreground">
