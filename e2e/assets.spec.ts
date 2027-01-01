@@ -17,6 +17,8 @@ const catalog: MockAsset[] = [
     contentType: "application/json",
   },
   { name: "hitl", metadata: { skill: { tools: ["v/ops/hitl/request"] } }, content: "## HITL" },
+  // Pure instructions: a skill that grants no tools.
+  { name: "slip10", metadata: { skill: {} }, content: "## SLIP-0010" },
   { name: "Reader Agent Template", metadata: { agent: { config: { operation: "v/ops/llmagent/chat" } } } },
 ];
 const own: MockAsset[] = [

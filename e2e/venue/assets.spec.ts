@@ -27,7 +27,7 @@ async function storeAsset(user: TestUser, name: string, body: string, contentTyp
 async function publicArtifacts(user: TestUser): Promise<{ id: string; name: string }[]> {
   const page = await user.api.listAssets({ expand: "metadata", kind: "data", limit: 1000 });
   return page.items
-    .filter(({ metadata: m }) => m.name && m.content !== undefined && !(m.skill as any)?.tools?.length && !m.agent)
+    .filter(({ metadata: m }) => m.name && m.content !== undefined && !m.skill && !m.agent)
     .map(({ id, metadata }) => ({ id, name: String(metadata.name) }));
 }
 
