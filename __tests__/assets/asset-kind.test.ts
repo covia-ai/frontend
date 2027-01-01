@@ -1,4 +1,4 @@
-import { getAssetKind } from '@/lib/asset-kind';
+import { getAssetKind, isCatalogArtifact } from '@/lib/asset-kind';
 
 describe('getAssetKind', () => {
   test('an operation with a schema field is "operation"', () => {
@@ -44,8 +44,21 @@ describe('getAssetKind', () => {
     })).toBe('skill');
   });
 
-  test('an empty skill.tools list does not count as a skill', () => {
-    expect(getAssetKind({ content: { inline: 'body' }, skill: { tools: [] } })).toBe('artifact');
+  test('a skill facet that grants no tools is still a skill', () => {
+    expect(getAssetKind({ content: { inline: 'body' }, skill: {} })).toBe('skill');
+    expect(getAssetKind({ content: { inline: 'body' }, skill: { tools: [] } })).toBe('skill');
+  });
+
+  test('a skill value that is not a facet map does not mark a skill', () => {
+    for (const skill of [null, 'pdf-processing', ['v/ops/a']]) {
+      expect(getAssetKind({ content: { inline: 'body' }, skill })).toBe('artifact');
+    }
+  });
+
+  test('a skill without tools is not listed as a catalogue artifact', () => {
+    const content = { inline: 'body' };
+    expect(isCatalogArtifact({ id: 'a', metadata: { name: 'Doc', content } } as any)).toBe(true);
+    expect(isCatalogArtifact({ id: 'b', metadata: { name: 'Skill', content, skill: {} } } as any)).toBe(false);
   });
 
   test('nothing but name/description is a reference', () => {
