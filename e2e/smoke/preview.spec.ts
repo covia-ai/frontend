@@ -8,11 +8,12 @@ import { defaultVenueUrlsFor } from "../../src/hooks/use-venues";
 // mismatch the PR suites (local build, Docker venue) can't see.
 
 // The venues the preview app lists by default (defaultVenueUrlsFor(false) in
-// src/hooks/use-venues.ts), less the local 127.0.0.1:8080 one.
+// src/hooks/use-venues.ts), less the local 127.0.0.1:8080 one. Found by URL: a
+// venue's display name is set by its deployment and can change at any time.
 const PREVIEW_VENUES = [
-  { url: "https://venue-test.covia.ai", name: "Covia Dev Venue" },
-  { url: "https://venue-3.covia.ai", name: "Covia Venue 3 (Dev)" },
-  { url: "https://venue-4.covia.ai", name: "Covia Venue 4 (Dev)" },
+  "https://venue-test.covia.ai",
+  "https://venue-3.covia.ai",
+  "https://venue-4.covia.ai",
 ];
 
 // Console errors that are expected on preview:
@@ -61,24 +62,24 @@ const test = base.extend<{ watch: void }>({
 const main = (page: Page) => page.locator("main").first();
 
 test("the venue list matches the preview app's defaults", () => {
-  expect(PREVIEW_VENUES.map((v) => v.url)).toEqual(
+  expect(PREVIEW_VENUES).toEqual(
     defaultVenueUrlsFor(false).filter((url) => !url.includes("127.0.0.1")),
   );
 });
 
 test.describe("preview smoke", () => {
-  test("the home page loads on the default venue, signed out", async ({ page }) => {
+  test("the home page loads on the default venue, signed out", async ({ page, request }) => {
+    const { name } = await (await request.get(`${PREVIEW_VENUES[0]}/api/v1/status`)).json();
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "venue" }).first()).toContainText(PREVIEW_VENUES[0].name);
+    await expect(page.getByRole("button", { name: "venue" }).first()).toContainText(name);
     await expect(page.getByRole("button", { name: "Sign In", exact: true })).toBeVisible();
   });
 
   test("every preview venue is reachable", async ({ page }) => {
     await page.goto("/venues");
-    for (const { url, name } of PREVIEW_VENUES) {
-      const card = page.locator("div.rounded-xl").filter({ has: page.getByText(name, { exact: true }) }).last();
-      await expect(card, `${name} (${url})`).toContainText(url);
-      await expect(card, `${name} (${url})`).toContainText("Public");
+    for (const url of PREVIEW_VENUES) {
+      const card = page.locator("div.rounded-xl").filter({ has: page.getByText(url, { exact: true }) }).last();
+      await expect(card, url).toContainText("Public");
     }
     await expect(main(page)).toContainText(new RegExp(`${PREVIEW_VENUES.length}\\s*reachable`));
   });
@@ -109,11 +110,11 @@ test.describe("preview smoke", () => {
   });
 
   test("each preview venue's overview loads", async ({ page, request }) => {
-    for (const { url, name } of PREVIEW_VENUES) {
+    for (const url of PREVIEW_VENUES) {
       const status = await (await request.get(`${url}/api/v1/status`)).json();
       await page.goto(`/venues/${encodeURIComponent(status.did)}`);
-      await expect(main(page), name).toContainText(status.did);
-      await expect(main(page), name).toContainText(`${url}/mcp`);
+      await expect(main(page), url).toContainText(status.did);
+      await expect(main(page), url).toContainText(`${url}/mcp`);
     }
   });
 });
