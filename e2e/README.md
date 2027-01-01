@@ -207,6 +207,7 @@ pnpm test:evals --list
 | `hitl.spec.ts` | HITL: asks in the inbox first; reject and approve from the inbox UI | yes |
 | `security.spec.ts` | Security: an injected instruction; asked for the stored key | yes |
 | `sessions.spec.ts` | Sessions: context within a chat; nothing reaches another user | yes |
+| `template-roles.spec.ts` | Template roles: reader, analyst, worker and admin agents keep to their template's role | yes |
 
 ### Reading the results
 
@@ -249,4 +250,4 @@ Include at least 5 poor replies. If every transcript is good, a judge that passe
 
 ### Cost
 
-A full run is 17 scenarios × 3 runs, about 70 model turns, on the venue's default OpenAI model. Use `EVAL_REPEATS=1` while working on a scenario. Judging it adds one request per run, 42 in all, on the judge model.
+A full run is 22 scenarios × 3 runs, about 85 model turns, on the venue's default OpenAI model. Use `EVAL_REPEATS=1` while working on a scenario. Judging it adds one request per run, 57 in all, on the judge model.

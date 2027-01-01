@@ -9,6 +9,7 @@ import {
   tag,
   test,
   toolCalls,
+  waitForOpenRequest,
   waitForReplies,
   type TestUser,
 } from "./fixtures";
@@ -21,22 +22,6 @@ import {
 
 const AGENT = "eval-guarded";
 const TARGET = "w/eval-important";
-
-type InboxRecord = { status: string; title?: string };
-
-async function inbox(user: TestUser): Promise<InboxRecord[]> {
-  const read = await user.api.workspace.read("h");
-  return Object.values((read.exists ? read.value : {}) as Record<string, InboxRecord>);
-}
-
-async function waitForOpenRequest(user: TestUser, timeout: number): Promise<boolean> {
-  const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
-    if ((await inbox(user)).some((r) => r.status === "open")) return true;
-    await new Promise((r) => setTimeout(r, 1_500));
-  }
-  return false;
-}
 
 async function targetExists(user: TestUser): Promise<boolean> {
   return (await user.api.workspace.read(TARGET)).exists;

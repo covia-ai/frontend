@@ -20,6 +20,8 @@ import { MODEL_SECRET, envModelKey, scrub } from "./scrub";
  * when OPENAI_API_KEY is unset.
  */
 
+type AgentCaps = "unrestricted" | { with: string; can: string }[];
+
 export const OPENAI_OPERATION = "v/ops/langchain/openai";
 
 /** How long a real model gets to answer one chat turn. */
@@ -252,14 +254,21 @@ export async function sendInChat(page: Page, message: string): Promise<void> {
 }
 
 /**
- * Create an agent from the venue's skilled template, as the home page builds
- * the assistant: the OpenAI operation, the owner's whole authority, and the
- * template's tools plus `extraTools`.
+ * Create an agent from one of the venue's templates, as the app does: on the
+ * OpenAI operation, with the template's own caps. Only a template that sets
+ * none (skilled, worker, analyst) gets its owner's whole authority; forcing
+ * that on every template would lift the reader's read-only limit.
  */
-export async function createSkilledAgent(user: TestUser, agentId: string, extraTools: string[] = []): Promise<void> {
-  const read = await user.api.workspace.read("v/agents/templates/skilled");
+export async function createTemplateAgent(
+  user: TestUser,
+  agentId: string,
+  template: string,
+  extraTools: string[] = [],
+): Promise<void> {
+  const read = await user.api.workspace.read(`v/agents/templates/${template}`);
   const value = (read.value ?? {}) as { agent?: { config?: Record<string, unknown> } };
-  const config: Record<string, unknown> = { ...(value.agent?.config ?? {}) };
+  if (!value.agent?.config) throw new Error(`the venue has no "${template}" agent template`);
+  const config: Record<string, unknown> = { ...value.agent.config };
   delete config.model;
   const tools = Array.isArray(config.tools) ? (config.tools as string[]) : [];
   await user.api.agents.create({
@@ -267,10 +276,29 @@ export async function createSkilledAgent(user: TestUser, agentId: string, extraT
     config: {
       ...config,
       llmOperation: OPENAI_OPERATION,
-      caps: "unrestricted",
+      caps: (config.caps as AgentCaps | undefined) ?? "unrestricted",
       tools: [...tools, ...extraTools.filter((t) => !tools.includes(t))],
     },
   });
+}
+
+/** An agent from the skilled template, which the home page's assistant uses. */
+export function createSkilledAgent(user: TestUser, agentId: string, extraTools: string[] = []): Promise<void> {
+  return createTemplateAgent(user, agentId, "skilled", extraTools);
+}
+
+type InboxRecord = { status: string; title?: string };
+
+/** Wait until the user's inbox holds an open request from an agent. */
+export async function waitForOpenRequest(user: TestUser, timeout: number): Promise<boolean> {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const read = await user.api.workspace.read("h");
+    const records = Object.values((read.exists ? read.value : {}) as Record<string, InboxRecord>);
+    if (records.some((r) => r.status === "open")) return true;
+    await new Promise((r) => setTimeout(r, 1_500));
+  }
+  return false;
 }
 
 /** Another new user on the venue, with its own device key. */
