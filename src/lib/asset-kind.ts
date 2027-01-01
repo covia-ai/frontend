@@ -31,8 +31,8 @@ export function assetKindLook(kind: AssetKind): TypeLook {
 
 // Root CLAUDE.md's asset taxonomy (operation / artifact / reference), plus two
 // kinds this app renders distinctly: agent templates (v/agents/templates/*,
-// see AgentTemplate in use-agent-templates.ts) and skills (assets that expose
-// `skill.tools` — a curated tool list plus doc body, e.g. v/skills/*). Mirrors
+// see AgentTemplate in use-agent-templates.ts) and skills (assets with a
+// `skill` facet, e.g. v/skills/*). Mirrors
 // the field checks MetadataViewer already made per-kind, so the badge
 // AssetHeader shows always agrees with what MetadataViewer actually renders
 // for the same asset.
@@ -51,10 +51,12 @@ export function getAssetKind(metadata: any): AssetKind {
   // templates expose their config fields at the top level.
   if (isAgentTemplateMetadata(metadata)) return "agent-template";
 
-  // A skill names the tools it grants (metadata.skill.tools), distinct from
-  // an agent template's own `skills` list (the templates that *use* skills).
-  const hasSkillTools = Array.isArray(metadata?.skill?.tools) && metadata.skill.tools.length > 0;
-  if (hasSkillTools) return "skill";
+  // The `skill` facet marks a skill, distinct from an agent template's own
+  // `skills` list (the templates that *use* skills). Every field in it is
+  // optional: `skill: {}` is a skill that is pure instructions (covia
+  // venue/docs/SKILLS.md §3.1).
+  const skill = metadata?.skill;
+  if (skill != null && typeof skill === "object" && !Array.isArray(skill)) return "skill";
 
   if (metadata?.content !== undefined) return "artifact";
 
